@@ -46,6 +46,7 @@ describe('schema', () => {
        WHERE table_schema = 'dcrypt_vault' ORDER BY table_name`
     );
     expect(result.rows.map((r: { table_name: string }) => r.table_name)).toEqual([
+      'agent_access',
       'audit_log',
       'fields',
       'folders',
@@ -259,5 +260,57 @@ describe('housekeeping', () => {
       itemId,
     ]);
     expect(fields.rows).toHaveLength(0);
+  });
+});
+
+describe('agent access', () => {
+  const setSecret = async (itemId: string): Promise<void> => {
+    await pg.query("SELECT dcrypt_vault.set_field($1, 'token', 'token', 'tok-123', $2, true)", [
+      itemId,
+      KEY,
+    ]);
+  };
+
+  it('refuses an item that was never opted in', async () => {
+    const id = await createItem('api_key', 'GitHub');
+    await setSecret(id);
+    await expect(
+      pg.query("SELECT dcrypt_vault.agent_reveal_field($1, 'token', $2, 'Claude Code')", [id, KEY])
+    ).rejects.toThrow(/not shared with agents/);
+  });
+
+  it('reveals an opted-in item and audits who asked', async () => {
+    const id = await createItem('api_key', 'GitHub');
+    await setSecret(id);
+    await pg.query('INSERT INTO dcrypt_vault.agent_access (item_id) VALUES ($1)', [id]);
+    const result = await pg.query<{ v: string }>(
+      "SELECT dcrypt_vault.agent_reveal_field($1, 'token', $2, 'Claude Code') AS v",
+      [id, KEY]
+    );
+    expect(result.rows[0].v).toBe('tok-123');
+    const audit = await pg.query<{ action: string; actor: string | null }>(
+      "SELECT action, actor FROM dcrypt_vault.audit_log WHERE item_id = $1 AND action = 'agent_reveal'",
+      [id]
+    );
+    expect(audit.rows).toEqual([{ action: 'agent_reveal', actor: 'Claude Code' }]);
+  });
+
+  it('refuses a trashed item even when it was opted in', async () => {
+    const id = await createItem('api_key', 'GitHub');
+    await setSecret(id);
+    await pg.query('INSERT INTO dcrypt_vault.agent_access (item_id) VALUES ($1)', [id]);
+    await pg.query('UPDATE dcrypt_vault.items SET deleted_at = now() WHERE id = $1', [id]);
+    await expect(
+      pg.query("SELECT dcrypt_vault.agent_reveal_field($1, 'token', $2, 'Claude Code')", [id, KEY])
+    ).rejects.toThrow(/not shared with agents/);
+  });
+
+  it('refuses an anonymous caller', async () => {
+    const id = await createItem('api_key', 'GitHub');
+    await setSecret(id);
+    await pg.query('INSERT INTO dcrypt_vault.agent_access (item_id) VALUES ($1)', [id]);
+    await expect(
+      pg.query("SELECT dcrypt_vault.agent_reveal_field($1, 'token', $2, '')", [id, KEY])
+    ).rejects.toThrow(/must name who is asking/);
   });
 });

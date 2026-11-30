@@ -192,4 +192,56 @@ describe('Vault', () => {
     expect(log.map((entry) => entry.action)).toEqual(['reveal', 'set']);
     await vault.lock();
   });
+
+  it('reveals only opted-in items to agents, and audits who asked', async () => {
+    const file = path.join(dir, 'agents.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const item = await vault.createItem('api_key', 'GitHub token');
+    await vault.setField(item.id, 'token', 'token', 'ghp_example');
+
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code')).rejects.toThrow(
+      /not shared with agents/
+    );
+
+    await vault.setAgentAccess(item.id, true);
+    expect(await vault.agentAccessItemIds()).toEqual([item.id]);
+    expect(await vault.revealFieldForAgent(item.id, 'token', 'Claude Code')).toBe('ghp_example');
+    const log = await vault.auditLog(item.id);
+    expect(log[0]).toMatchObject({ action: 'agent_reveal', actor: 'Claude Code', fieldName: 'token' });
+
+    await vault.trashItem(item.id);
+    expect(await vault.agentAccessItemIds()).toEqual([]);
+    await vault.restoreItem(item.id);
+
+    await vault.setAgentAccess(item.id, false);
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code')).rejects.toThrow(
+      /not shared with agents/
+    );
+    await vault.lock();
+  });
+
+  it('upgrades a vault that predates agent access, and keeps it across a rebuild', async () => {
+    const file = path.join(dir, 'old.dcrypt');
+    const old = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const item = await old.createItem('api_key', 'Old token');
+    await old.setField(item.id, 'token', 'token', 'tok-old');
+    // make the snapshot look like one written before the change existed
+    const db = (old as unknown as { db: { exec(sql: string): Promise<unknown> } }).db;
+    await db.exec(`
+      DROP FUNCTION dcrypt_vault.agent_reveal_field(uuid, text, text, text);
+      ALTER TABLE dcrypt_vault.audit_log DROP COLUMN actor;
+      DROP TABLE dcrypt_vault.agent_access;
+    `);
+    await old.lock();
+
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    await vault.setAgentAccess(item.id, true);
+    expect(await vault.revealFieldForAgent(item.id, 'token', 'Codex')).toBe('tok-old');
+
+    await vault.rebuild(MODULE_PATH);
+    expect(await vault.agentAccessItemIds()).toEqual([item.id]);
+    const log = await vault.auditLog(item.id);
+    expect(log.find((entry) => entry.action === 'agent_reveal')?.actor).toBe('Codex');
+    await vault.lock();
+  });
 });

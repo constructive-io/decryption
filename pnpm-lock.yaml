@@ -79,6 +79,9 @@ importers:
       "@decryption/accounts":
         specifier: workspace:*
         version: link:../../packages/accounts/dist
+      "@decryption/agent":
+        specifier: workspace:*
+        version: link:../../packages/agent/dist
       "@decryption/core":
         specifier: workspace:*
         version: link:../../packages/core/dist
@@ -212,6 +215,17 @@ importers:
         version: 0.3.0
     publishDirectory: dist
 
+  packages/agent:
+    dependencies:
+      appstash:
+        specifier: ^0.7.0
+        version: 0.7.0
+    devDependencies:
+      makage:
+        specifier: 0.3.0
+        version: 0.3.0
+    publishDirectory: dist
+
   packages/base:
     devDependencies:
       "@decryption/hashes":
@@ -265,6 +279,9 @@ importers:
       "@decryption/accounts":
         specifier: workspace:*
         version: link:../accounts/dist
+      "@decryption/agent":
+        specifier: workspace:*
+        version: link:../agent/dist
       "@decryption/base":
         specifier: workspace:*
         version: link:../base/dist
@@ -17609,7 +17626,7 @@ snapshots:
       array-differ: 3.0.0
       array-union: 2.1.0
       arrify: 2.0.1
-      minimatch: 3.0.5
+      minimatch: 3.1.5
 
   mute-stream@0.0.8: {}
 

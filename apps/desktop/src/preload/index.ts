@@ -7,6 +7,7 @@ const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
 
 const api: DcryptApi & {
   onLocked(listener: () => void): () => void;
+  onAgentsChanged(listener: () => void): () => void;
   onSystemThemeChange(listener: (dark: boolean) => void): () => void;
 } = {
   vault: {
@@ -77,6 +78,17 @@ const api: DcryptApi & {
   audit: {
     log: (itemId) => invoke(CHANNELS.auditLog, itemId),
   },
+  agents: {
+    status: () => invoke(CHANNELS.agentsStatus),
+    setEnabled: (enabled) => invoke(CHANNELS.agentsSetEnabled, enabled),
+    shared: () => invoke(CHANNELS.agentsShared),
+    isShared: (itemId) => invoke(CHANNELS.agentsIsShared, itemId),
+    setShared: (itemId, shared) => invoke(CHANNELS.agentsSetShared, itemId, shared),
+    grants: () => invoke(CHANNELS.agentsGrants),
+    revoke: (grantId) => invoke(CHANNELS.agentsRevoke, grantId),
+    revokeAll: () => invoke(CHANNELS.agentsRevokeAll),
+    activity: () => invoke(CHANNELS.agentsActivity),
+  },
   workbench: {
     createWallet: (networks, words) => invoke(CHANNELS.wbCreateWallet, networks, words),
     deriveAccounts: (mnemonic, networks) => invoke(CHANNELS.wbDeriveAccounts, mnemonic, networks),
@@ -111,6 +123,11 @@ const api: DcryptApi & {
     const wrapped = (_event: unknown, dark: boolean) => listener(dark);
     ipcRenderer.on(CHANNELS.themeSystemChanged, wrapped);
     return () => ipcRenderer.removeListener(CHANNELS.themeSystemChanged, wrapped);
+  },
+  onAgentsChanged: (listener) => {
+    const wrapped = () => listener();
+    ipcRenderer.on(CHANNELS.agentsChangedEvent, wrapped);
+    return () => ipcRenderer.removeListener(CHANNELS.agentsChangedEvent, wrapped);
   },
   onLocked: (listener) => {
     const wrapped = () => listener();

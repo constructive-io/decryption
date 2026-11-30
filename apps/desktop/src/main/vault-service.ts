@@ -41,6 +41,17 @@ export class VaultService {
   private saveTimer: NodeJS.Timeout | null = null;
   /** In-flight lock, so an unlock racing a pending flush waits for it. */
   private locking: Promise<void> | null = null;
+  private lockListeners = new Set<() => void>();
+
+  /** Called whenever the vault closes, however it closed. */
+  onLock(listener: () => void): () => void {
+    this.lockListeners.add(listener);
+    return () => this.lockListeners.delete(listener);
+  }
+
+  private notifyLocked(): void {
+    for (const listener of this.lockListeners) listener();
+  }
 
   status(): VaultStatus {
     const file = vaultFilePath();
@@ -70,6 +81,7 @@ export class VaultService {
     if (!this.vault) return;
     const vault = this.vault;
     this.vault = null;
+    this.notifyLocked();
     this.locking = vault.lock().finally(() => {
       this.locking = null;
     });
@@ -106,6 +118,7 @@ export class VaultService {
     // drop the database without persisting it: the file is about to go
     const vault = this.vault;
     this.vault = null;
+    this.notifyLocked();
     await this.locking;
     if (vault) await vault.discard();
     await fs.rm(appDataPath(), { recursive: true, force: true });

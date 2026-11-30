@@ -31,6 +31,8 @@ export const options: Partial<CLIOptions> = {
       'recipient',
       'recipients-file',
       'workspace',
+      'secret',
+      'as',
     ],
     // declared so that a flag never takes the positional after it as its value:
     // `dcrypt encrypt --binary "some text"`, `dcrypt decrypt-workspace --force finance`

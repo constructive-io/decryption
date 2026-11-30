@@ -13,6 +13,7 @@ import { Button } from '@constructive-io/ui/button';
 import { Input } from '@constructive-io/ui/input';
 import { Progress } from '@constructive-io/ui/progress';
 import { Separator } from '@constructive-io/ui/separator';
+import { Switch } from '@constructive-io/ui/switch';
 import { Check, Copy, Eye, EyeOff, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -59,6 +60,7 @@ export const ItemDetail = ({
   const [title, setTitle] = useState<string | null>(null);
   const [removing, setRemoving] = useState<VaultFieldMeta | null>(null);
   const icons = useBrandIcons([item.title]);
+  const [agentShared, setAgentShared] = useState(false);
 
   const refresh = useCallback(async () => {
     setRevealed({});
@@ -66,6 +68,7 @@ export const ItemDetail = ({
     setLoaded({ itemId: item.id, fields: await dcrypt.fields.list(item.id) });
     setUrls(await dcrypt.organize.urls(item.id));
     setTags(await dcrypt.organize.tags(item.id));
+    setAgentShared(await dcrypt.agents.isShared(item.id));
   }, [item.id]);
 
   useEffect(() => {
@@ -168,6 +171,16 @@ export const ItemDetail = ({
     onChanged();
   };
 
+  const toggleAgentShared = async (shared: boolean) => {
+    await dcrypt.agents.setShared(item.id, shared);
+    setAgentShared(shared);
+    toast.success(
+      shared
+        ? `Agents may now ask for “${item.title}”. You still approve each request.`
+        : `Agents can no longer ask for “${item.title}”`
+    );
+  };
+
   const trash = async () => {
     await dcrypt.items.trash(item.id);
     toast.success(`Moved "${item.title}" to trash`);
@@ -233,6 +246,20 @@ export const ItemDetail = ({
           </Button>
         </div>
       </div>
+
+      <label className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+        <span className="flex flex-col">
+          <span className="text-sm font-medium">Agents may use this</span>
+          <span className="text-xs text-muted-foreground">
+            Coding agents and scripts can ask to borrow it for one command. You approve each request.
+          </span>
+        </span>
+        <Switch
+          checked={agentShared}
+          onCheckedChange={(checked) => void toggleAgentShared(checked)}
+          aria-label="Agents may use this"
+        />
+      </label>
 
       <Separator />
 

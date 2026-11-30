@@ -21,3 +21,4 @@ schemas/dcrypt_vault/procedures/totp_code [schemas/dcrypt_vault/procedures/revea
 schemas/dcrypt_vault/procedures/search_items [schemas/dcrypt_vault/tables/urls schemas/dcrypt_vault/tables/item_tags] 2026-07-26T00:00:15Z Dan Lynch <pyramation@gmail.com> # add schemas/dcrypt_vault/procedures/search_items
 schemas/dcrypt_vault/account_types [schemas/dcrypt_vault/types] 2026-07-26T00:00:16Z Dan Lynch <pyramation@gmail.com> # add schemas/dcrypt_vault/account_types
 schemas/dcrypt_vault/passkey_types [schemas/dcrypt_vault/account_types] 2026-07-26T00:00:17Z Dan Lynch <pyramation@gmail.com> # add schemas/dcrypt_vault/passkey_types
+schemas/dcrypt_vault/agent_access [schemas/dcrypt_vault/procedures/reveal_field schemas/dcrypt_vault/tables/audit_log] 2026-11-29T00:00:00Z Dan Lynch <pyramation@gmail.com> # add schemas/dcrypt_vault/agent_access
