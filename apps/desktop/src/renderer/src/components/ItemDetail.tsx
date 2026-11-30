@@ -13,6 +13,7 @@ import { Button } from '@constructive-io/ui/button';
 import { Input } from '@constructive-io/ui/input';
 import { Progress } from '@constructive-io/ui/progress';
 import { Separator } from '@constructive-io/ui/separator';
+import { Switch } from '@constructive-io/ui/switch';
 import { Check, Copy, Eye, EyeOff, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -73,22 +74,25 @@ export const ItemDetail = ({
   const [title, setTitle] = useState<string | null>(null);
   const [removing, setRemoving] = useState<VaultFieldMeta | null>(null);
   const icons = useBrandIcons([item.title]);
+  const [agentShared, setAgentShared] = useState(false);
 
   const refresh = useCallback(async () => {
     const version = ++loadVersion.current;
     setRevealed({});
     setEditing(null);
     try {
-      const [fields, nextUrls, nextTags] = await Promise.all([
+      const [fields, nextUrls, nextTags, shared] = await Promise.all([
         dcrypt.fields.list(item.id),
         dcrypt.organize.urls(item.id),
-        dcrypt.organize.tags(item.id)
+        dcrypt.organize.tags(item.id),
+        dcrypt.agents.isShared(item.id)
       ]);
       const values = await loadVisibleFields(fields, (name) => dcrypt.fields.reveal(item.id, name));
       if (version !== loadVersion.current) return;
       setLoaded({ itemId: item.id, fields, values });
       setUrls(nextUrls);
       setTags(nextTags);
+      setAgentShared(shared);
     } catch (err) {
       if (version === loadVersion.current) toast.error(errorText(err));
     }
@@ -219,6 +223,16 @@ export const ItemDetail = ({
     onChanged();
   };
 
+  const toggleAgentShared = async (shared: boolean) => {
+    await dcrypt.agents.setShared(item.id, shared);
+    setAgentShared(shared);
+    toast.success(
+      shared
+        ? `Agents may now ask for “${item.title}”. You still approve each request.`
+        : `Agents can no longer ask for “${item.title}”`
+    );
+  };
+
   const trash = async () => {
     try {
       await dcrypt.items.trash(item.id);
@@ -290,6 +304,20 @@ export const ItemDetail = ({
           </Button>
         </div>
       </div>
+
+      <label className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+        <span className="flex flex-col">
+          <span className="text-sm font-medium">Agents may use this</span>
+          <span className="text-xs text-muted-foreground">
+            Coding agents and scripts can ask to borrow it for one command. You approve each request.
+          </span>
+        </span>
+        <Switch
+          checked={agentShared}
+          onCheckedChange={(checked) => void toggleAgentShared(checked)}
+          aria-label="Agents may use this"
+        />
+      </label>
 
       <Separator />
 

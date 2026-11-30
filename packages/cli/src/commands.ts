@@ -2,6 +2,7 @@ import { CommandHandler, getPackageJson, Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
 
 import { accountCommand } from './commands/account';
+import { agentCommand } from './commands/agent';
 import { cosmologyCommand } from './commands/cosmology';
 import { doctorCommand } from './commands/doctor';
 import { decryptCommand, encryptCommand } from './commands/encrypt';
@@ -42,6 +43,7 @@ Commands:
   vault                   The local encrypted vault, shared with the desktop app
   seal                    Seal item(s) to a vault's write-only public key for cross-machine drop
   account                 Constructive accounts and API keys, stored in the vault
+  agent                   Lend vault secrets to a command, approved in the desktop app
   passkey                 Passkeys held in the vault; dcrypt signs for the site
   keychain                Store named secrets locally, always encrypted
   passphrase              Let this computer remember your identity or vault passphrase
@@ -79,6 +81,7 @@ export const createCommandMap = (): Record<string, Handler> => ({
   vault: vaultCommand,
   seal: sealCommand,
   account: accountCommand,
+  agent: agentCommand,
   passkey: passkeyCommand,
   keychain: keychainCommand,
   passphrase: passphraseCommand,

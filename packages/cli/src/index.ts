@@ -33,6 +33,7 @@ export const options: Partial<CLIOptions> = {
       'recipient',
       'recipients-file',
       'workspace',
+      'secret',
       'unlock',
       'as',
       'label',

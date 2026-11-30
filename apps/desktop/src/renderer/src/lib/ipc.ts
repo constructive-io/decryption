@@ -2,6 +2,7 @@ import type { DcryptApi, SealedAbsorbedEvent } from '../../../shared/api';
 
 export type RendererApi = DcryptApi & {
   onLocked(listener: () => void): () => void;
+  onAgentsChanged(listener: () => void): () => void;
   onSealedAbsorbed(listener: (event: SealedAbsorbedEvent) => void): () => void;
   onSystemThemeChange(listener: (dark: boolean) => void): () => void;
 };

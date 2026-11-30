@@ -92,6 +92,18 @@ export class VaultService {
   private saveTimer: NodeJS.Timeout | null = null;
   /** In-flight lock, so an unlock racing a pending flush waits for it. */
   private locking: Promise<void> | null = null;
+  private lockListeners = new Set<() => void>();
+
+  /** Called whenever the vault closes, however it closed. */
+  onLock(listener: () => void): () => void {
+    this.lockListeners.add(listener);
+    return () => this.lockListeners.delete(listener);
+  }
+
+  private notifyLocked(): void {
+    for (const listener of this.lockListeners) listener();
+  }
+
   /** Live dropbox watchers for open vaults, by vault name. */
   private readonly dropboxWatchers = new Map<string, FSWatcher>();
   private readonly dropboxTimers = new Map<string, NodeJS.Timeout>();
@@ -287,6 +299,7 @@ export class VaultService {
     this.vault = null;
     this.others.clear();
     this.active = DEFAULT_VAULT;
+    this.notifyLocked();
     this.locking = Promise.all(vaults.map((vault) => vault.lock()))
       .then(() => undefined)
       .finally(() => {
@@ -507,6 +520,7 @@ export class VaultService {
     this.others.clear();
     this.dirty.clear();
     this.active = DEFAULT_VAULT;
+    this.notifyLocked();
     await this.opening?.catch(() => undefined);
     await this.locking;
     for (const vault of vaults) await vault.discard();
