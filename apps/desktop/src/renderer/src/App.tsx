@@ -2,6 +2,7 @@ import { Button } from '@constructive-io/ui/button';
 import { Separator } from '@constructive-io/ui/separator';
 import { Toaster } from '@constructive-io/ui/sonner';
 import {
+  Bot,
   KeyRound,
   Lock,
   Settings,
@@ -16,13 +17,14 @@ import { DoorState, VaultDoors } from './components/VaultDoors';
 import { dcrypt } from './lib/ipc';
 import { ThemeProvider, useThemeMode } from './lib/theme-context';
 import { AccountsScreen } from './screens/AccountsScreen';
+import { AgentsScreen } from './screens/AgentsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ToolsScreen } from './screens/ToolsScreen';
 import { TotpScreen } from './screens/TotpScreen';
 import { UnlockScreen } from './screens/UnlockScreen';
 import { VaultScreen } from './screens/VaultScreen';
 
-type Tab = 'vault' | 'codes' | 'accounts' | 'tools' | 'settings';
+type Tab = 'vault' | 'codes' | 'accounts' | 'agents' | 'tools' | 'settings';
 
 /** `opening`/`closing` are the door transitions; the vault is mounted for all but `locked`. */
 type Phase = 'locked' | 'opening' | 'unlocked' | 'closing';
@@ -31,6 +33,7 @@ const NAV: { id: Tab; label: string; icon: typeof KeyRound }[] = [
   { id: 'vault', label: 'Vault', icon: KeyRound },
   { id: 'codes', label: 'Codes', icon: Timer },
   { id: 'accounts', label: 'Accounts', icon: UserRound },
+  { id: 'agents', label: 'Agents', icon: Bot },
   { id: 'tools', label: 'Tools', icon: Wrench },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -114,6 +117,7 @@ const AppContent = () => {
             {tab === 'vault' && <VaultScreen />}
             {tab === 'codes' && <TotpScreen />}
             {tab === 'accounts' && <AccountsScreen />}
+            {tab === 'agents' && <AgentsScreen />}
             {tab === 'tools' && <ToolsScreen />}
             {tab === 'settings' && (
               <SettingsScreen onLocked={() => setPhase('closing')} />

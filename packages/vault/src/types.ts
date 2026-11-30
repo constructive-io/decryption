@@ -56,6 +56,8 @@ export interface AuditEntry {
   itemId: string | null;
   fieldName: string | null;
   action: string;
+  /** Who asked, as the caller described itself; null when it was the owner. */
+  actor: string | null;
   occurredAt: string;
 }
 

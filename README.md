@@ -45,6 +45,7 @@ libraries, install the scoped packages below, e.g. `npm install @decryption/core
 | **@decryption/keys** | [![npm](https://img.shields.io/npm/v/@decryption/keys.svg)](https://www.npmjs.com/package/@decryption/keys) | [GitHub](./packages/keys) | X25519 identities, recipient strings, files encrypted to recipients |
 | **@decryption/secrets** | [![npm](https://img.shields.io/npm/v/@decryption/secrets.svg)](https://www.npmjs.com/package/@decryption/secrets) | [GitHub](./packages/secrets) | Team secrets file format, rekeying and `.env` export |
 | **@decryption/accounts** | [![npm](https://img.shields.io/npm/v/@decryption/accounts.svg)](https://www.npmjs.com/package/@decryption/accounts) | [GitHub](./packages/accounts) | Constructive accounts and API keys, held in the local vault |
+| **@decryption/agent** | [![npm](https://img.shields.io/npm/v/@decryption/agent.svg)](https://www.npmjs.com/package/@decryption/agent) | [GitHub](./packages/agent) | Lend vault secrets to local agents for one command, approved in the desktop app |
 | **@decryption/webauthn** | [![npm](https://img.shields.io/npm/v/@decryption/webauthn.svg)](https://www.npmjs.com/package/@decryption/webauthn) | [GitHub](./packages/webauthn) | A software WebAuthn authenticator: passkeys kept in the vault |
 | **@decryption/cli** | [![npm](https://img.shields.io/npm/v/@decryption/cli.svg)](https://www.npmjs.com/package/@decryption/cli) | [GitHub](./packages/cli) | The `dcrypt` command-line interface |
 | **decryption** | [![npm](https://img.shields.io/npm/v/decryption.svg)](https://www.npmjs.com/package/decryption) | [GitHub](./packages/decryption) | Short install name for the CLI: `npm install -g decryption` |
@@ -81,6 +82,10 @@ dcrypt secrets run -- pnpm dev          # inject secrets without writing a .env
 
 dcrypt account signin me@example.com --endpoint https://auth.example.com/graphql
 dcrypt account key create ci --expires-days 30   # secret lands in the vault, not a .env
+
+dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list
+                                        # an agent borrows one secret for one command;
+                                        # you approve it in the desktop app
 ```
 
 ## Security model
@@ -99,6 +104,9 @@ dcrypt account key create ci --expires-days 30   # secret lands in the vault, no
   bundle changes nothing. A bundle does not authenticate its author; that is git's job.
 - Team secrets use X25519 per-recipient wrapping (age/sops-shaped), so adding or removing a teammate never
   requires resharing a passphrase. Shamir is reserved for break-glass recovery.
+- Agents never get the master password. With agent access turned on in the desktop app, a local
+  socket (`~/.dcrypt/run/agent.sock`, this user only) lends opted-in items to one command at a time,
+  after you approve; locking the vault ends every grant. See [@decryption/agent](./packages/agent).
 - Private keys are never written to disk unencrypted. `dcrypt account` is the one command that uses the
   network: session tokens and API-key secrets it receives go straight into the encrypted vault.
 
@@ -138,7 +146,7 @@ Three things follow from that table:
 - this implementation of the STREAM chunked payload. The construction is age's and it decrypts age's
   test vectors, but the code is ours;
 - X25519 recipient wrapping, identities and the keyring (`@decryption/keys`), team secrets files
-  (`@decryption/secrets`), Shamir sharing, the vault, accounts and the WebAuthn authenticator;
+  (`@decryption/secrets`), Shamir sharing, the vault, accounts, the WebAuthn authenticator and the agent socket (`@decryption/agent`);
 - encrypted workspaces: the tar writer and reader, the hash manifest, the extraction checks and the
   pre-commit guard;
 - the `dcrypt` CLI and the desktop app.

@@ -2,6 +2,7 @@ import { CommandHandler, getPackageJson, Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
 
 import { accountCommand } from './commands/account';
+import { agentCommand } from './commands/agent';
 import { cosmologyCommand } from './commands/cosmology';
 import { doctorCommand } from './commands/doctor';
 import { decryptCommand, encryptCommand } from './commands/encrypt';
@@ -38,6 +39,7 @@ Commands:
   secrets                 Team secrets files (.env generation, recipients, rekeying)
   vault                   The local encrypted vault, shared with the desktop app
   account                 Constructive accounts and API keys, stored in the vault
+  agent                   Lend vault secrets to a command, approved in the desktop app
   passkey                 Passkeys held in the vault; dcrypt signs for the site
   keychain                Store named secrets locally, always encrypted
   shamir                  Split and recombine a secret into authenticated shares
@@ -72,6 +74,7 @@ export const createCommandMap = (): Record<string, Handler> => ({
   secrets: secretsCommand,
   vault: vaultCommand,
   account: accountCommand,
+  agent: agentCommand,
   passkey: passkeyCommand,
   keychain: keychainCommand,
   shamir: shamirCommand,

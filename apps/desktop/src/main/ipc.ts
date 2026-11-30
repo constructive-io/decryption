@@ -17,6 +17,7 @@ import {
   StepUpProof,
 } from '../shared/api';
 import { parseOtpauthUri } from '../shared/otpauth';
+import type { AgentService } from './agent-service';
 import { backupVault, restoreVault } from './backup';
 import { biometricStatus, enrol, forget as forgetUnlockKey, unlockSecret } from './biometric';
 import { lookupBrandIcons } from './brand-icons';
@@ -29,7 +30,7 @@ const WORD_COUNTS: WordCount[] = [12, 15, 18, 21, 24];
  * Registers every IPC handler. Handlers validate their inputs; nothing here
  * trusts the renderer.
  */
-export const registerIpc = (service: VaultService): void => {
+export const registerIpc = (service: VaultService, agents: AgentService): void => {
   const handle = (
     channel: string,
     handler: (...args: never[]) => unknown
@@ -307,6 +308,29 @@ export const registerIpc = (service: VaultService): void => {
 
   // ─── audit ───
   handle(CHANNELS.auditLog, (itemId?: string) => service.current().auditLog(itemId));
+
+  // ─── agents ───
+  // The renderer manages sharing and grants; it can never answer a request or
+  // read what was released. Approval happens in a native dialog in main.
+  handle(CHANNELS.agentsStatus, () => agents.status());
+  handle(CHANNELS.agentsSetEnabled, (enabled: boolean) => agents.setEnabled(enabled === true));
+  handle(CHANNELS.agentsShared, async () => {
+    const vault = service.current();
+    const shared = new Set(await vault.agentAccessItemIds());
+    return (await vault.listItems()).filter((item) => shared.has(item.id));
+  });
+  handle(CHANNELS.agentsIsShared, async (itemId: string) =>
+    (await service.current().agentAccessItemIds()).includes(assertString(itemId))
+  );
+  handle(CHANNELS.agentsSetShared, async (itemId: string, shared: boolean) => {
+    await service.current().setAgentAccess(assertString(itemId), shared === true);
+    if (shared !== true) agents.forgetItem(itemId);
+    service.scheduleSave();
+  });
+  handle(CHANNELS.agentsGrants, () => agents.grants());
+  handle(CHANNELS.agentsRevoke, (grantId: string) => agents.revoke(assertString(grantId)));
+  handle(CHANNELS.agentsRevokeAll, () => agents.revokeAll());
+  handle(CHANNELS.agentsActivity, () => agents.activity());
 
   // ─── crypto workbench (stateless, works while locked) ───
   handle(CHANNELS.wbCreateWallet, (networks: string[], words: number) => {

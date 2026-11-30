@@ -38,6 +38,7 @@ dcrypt --help
 | `dcrypt wallet create\|address\|validate` | BIP39 mnemonics and offline address derivation |
 | `dcrypt keys generate\|show\|verify` | Your X25519 identity, stored encrypted |
 | `dcrypt secrets …` | Team secrets files, `.env` generation, recipient management |
+| `dcrypt agent status\|run` | Lend vault secrets to one command, approved in the desktop app |
 | `dcrypt keychain set\|get\|del\|list` | Named local secrets, always encrypted |
 | `dcrypt shamir split\|combine` | Authenticated Shamir shares |
 | `dcrypt salt generate\|encrypt\|decrypt` | Two-layer encryption (data under a salt, salt under your passphrase) |
@@ -250,6 +251,29 @@ to establish and what an extraction is verified against.
 - `dcrypt keychain` has no plaintext mode. The old cosmology CLI stored the *plaintext* when you
   passed `--encrypted`; that bug is not reproduced here.
 
+## Lending secrets to agents
+
+Coding agents and scripts should not hold your master password. Instead, with the desktop app open,
+unlocked and agent access turned on (its Agents screen), an agent asks for named secrets for one
+command:
+
+```bash
+dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list
+dcrypt agent run --secret PGPASSWORD="Staging DB#password" -- psql -h db.internal
+```
+
+- Only items you have marked "Agents may use this" can be asked for. Other items are invisible: the
+  agent cannot even learn that they exist.
+- The app shows who is asking, from which folder, the exact command and each secret. You choose
+  Deny, Allow once, or Allow for 1 hour; on a Mac with Touch ID, allowing also needs your finger.
+- The values go into that command's environment only. A command that prints its environment can
+  still show them, so read the command before allowing it.
+- The caller's name is self-reported, and allowing for an hour covers any command from that caller
+  in that folder. Locking the vault or quitting the app ends every grant at once.
+
+Exit codes: 4 when the app is not serving (or no shared item matches), 2 when the vault is locked,
+5 when you deny; otherwise the command's own exit code.
+
 ## Non-interactive use
 
 Every prompt has a flag, so the CLI works in CI. `dcrypt` only prompts on a terminal: when stdin is a
@@ -296,6 +320,8 @@ Add `--json` for machine-readable output, and check exit codes:
 ```text
 ~/.dcrypt/
   config/identity.json    X25519 identity, encrypted under your passphrase
+  config/agent.json       whether the desktop app serves agents (no secrets)
+  run/agent.sock          the desktop app's agent socket, while it serves (this user only)
   data/keychain.json      named secrets, each encrypted
   data/vaults/<name>.json team secrets files
 ```

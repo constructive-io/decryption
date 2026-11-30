@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@decryption/accounts": "workspace:*",
+    "@decryption/agent": "workspace:*",
     "@decryption/core": "workspace:*",
     "@decryption/cosmology-compat": "workspace:*",
     "@decryption/hashes": "workspace:*",

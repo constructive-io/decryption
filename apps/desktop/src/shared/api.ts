@@ -4,6 +4,7 @@ import type {
   PrincipalRecord,
   StepUpProof,
 } from '@decryption/accounts';
+import type { Grant } from '@decryption/agent';
 import type {
   AuditEntry,
   FieldPurpose,
@@ -19,6 +20,7 @@ export type {
   ApiKeyRecord,
   AuditEntry,
   FieldPurpose,
+  Grant,
   ItemKind,
   PrincipalRecord,
   StepUpProof,
@@ -107,6 +109,22 @@ export interface CreatePrincipalRequest {
   orgId?: string;
   isReadOnly?: boolean;
   bypassStepUp?: boolean;
+}
+
+/** Whether this app is lending secrets to local agents right now. */
+export interface AgentStatus {
+  /** The person's setting: off until they turn it on. */
+  enabled: boolean;
+  /** Whether the socket is actually up; false with an error when it could not start. */
+  serving: boolean;
+  socketPath: string;
+  error: string | null;
+  unlocked: boolean;
+}
+
+/** An agent-related audit entry, with the item's title where it still exists. */
+export interface AgentActivity extends AuditEntry {
+  itemTitle: string | null;
 }
 
 /** What a rebuild carried across, so the UI can show it was not a no-op. */
@@ -210,6 +228,19 @@ export interface DcryptApi {
   audit: {
     log(itemId?: string): Promise<AuditEntry[]>;
   };
+  agents: {
+    status(): Promise<AgentStatus>;
+    setEnabled(enabled: boolean): Promise<AgentStatus>;
+    /** Items agents may ask for. */
+    shared(): Promise<VaultItem[]>;
+    isShared(itemId: string): Promise<boolean>;
+    setShared(itemId: string, shared: boolean): Promise<void>;
+    /** Live "allow for 1 hour" grants. */
+    grants(): Promise<Grant[]>;
+    revoke(grantId: string): Promise<void>;
+    revokeAll(): Promise<void>;
+    activity(): Promise<AgentActivity[]>;
+  };
   workbench: {
     createWallet(networks: string[], words: number): Promise<WalletResult>;
     deriveAccounts(mnemonic: string, networks: string[]): Promise<WalletAccountInfo[]>;
@@ -296,6 +327,16 @@ export const CHANNELS = {
   accountsLinkTotp: 'accounts:link-totp',
   accountsUnlinkTotp: 'accounts:unlink-totp',
   auditLog: 'audit:log',
+  agentsStatus: 'agents:status',
+  agentsSetEnabled: 'agents:set-enabled',
+  agentsShared: 'agents:shared',
+  agentsIsShared: 'agents:is-shared',
+  agentsSetShared: 'agents:set-shared',
+  agentsGrants: 'agents:grants',
+  agentsRevoke: 'agents:revoke',
+  agentsRevokeAll: 'agents:revoke-all',
+  agentsActivity: 'agents:activity',
+  agentsChangedEvent: 'agents:changed-event',
   wbCreateWallet: 'workbench:create-wallet',
   wbDeriveAccounts: 'workbench:derive-accounts',
   wbEncryptText: 'workbench:encrypt-text',

@@ -121,7 +121,7 @@ export class Vault {
       );
     }
 
-    await Vault.ensureSchema(db);
+    await Vault.ensureSchema(db, modulePath);
 
     const salt = await Vault.readDbKeySalt(db);
     const dbKey = deriveDbKey(passphrase, salt);
@@ -170,8 +170,19 @@ export class Vault {
    * `deploy/schemas/dcrypt_vault/account_types.sql`, which is what a fresh
    * deploy and a rebuild run.
    */
-  private static async ensureSchema(db: PGlite): Promise<void> {
+  private static async ensureSchema(db: PGlite, modulePath: string): Promise<void> {
     for (const statement of ADDED_ENUM_VALUES) await db.query(statement);
+    // later changes are written to be re-runnable, so the module's own deploy
+    // script is the single source of truth for upgrading an older snapshot
+    for (const change of ADDED_CHANGES) {
+      const present = await db.query<{ found: string | null }>(
+        'SELECT to_regclass($1)::text AS found',
+        [change.probe]
+      );
+      if (present.rows[0]?.found) continue;
+      const script = path.join(modulePath, 'deploy', `${change.name}.sql`);
+      await db.exec(await fs.readFile(script, 'utf8'));
+    }
   }
 
   /**
@@ -487,6 +498,54 @@ export class Vault {
     return result.rows.map((row) => row.url);
   }
 
+  // ─── agent access ─────────────────────────────────────────────────────────
+
+  /**
+   * Opt an item in to (or out of) being requested by local agents. Nothing is
+   * reachable by an agent until this is set; the check is enforced in SQL by
+   * `dcrypt_vault.agent_reveal_field`, not by callers.
+   */
+  async setAgentAccess(itemId: string, allowed: boolean): Promise<void> {
+    if (allowed) {
+      await this.database.query(
+        'INSERT INTO dcrypt_vault.agent_access (item_id) VALUES ($1) ON CONFLICT DO NOTHING',
+        [itemId]
+      );
+    } else {
+      await this.database.query('DELETE FROM dcrypt_vault.agent_access WHERE item_id = $1', [
+        itemId,
+      ]);
+    }
+    await this.database.query(
+      'INSERT INTO dcrypt_vault.audit_log (item_id, action) VALUES ($1, $2)',
+      [itemId, allowed ? 'agent_share' : 'agent_unshare']
+    );
+  }
+
+  /** Ids of every item agents may ask for, trashed items excluded. */
+  async agentAccessItemIds(): Promise<string[]> {
+    const result = await this.database.query<{ item_id: string }>(
+      `SELECT a.item_id FROM dcrypt_vault.agent_access a
+       JOIN dcrypt_vault.items i ON i.id = a.item_id
+       WHERE i.deleted_at IS NULL
+       ORDER BY a.granted_at`
+    );
+    return result.rows.map((row) => row.item_id);
+  }
+
+  /**
+   * Reveal one field for an agent. Throws unless the item is opted in, and
+   * records `actor` in the audit log — the caller's own description of itself,
+   * which the vault cannot verify, so it is kept as a label and nothing more.
+   */
+  async revealFieldForAgent(itemId: string, name: string, actor: string): Promise<string> {
+    const result = await this.database.query<{ v: string }>(
+      'SELECT dcrypt_vault.agent_reveal_field($1, $2, $3, $4) AS v',
+      [itemId, name, this.dbKey, actor]
+    );
+    return result.rows[0].v;
+  }
+
   // ─── audit ────────────────────────────────────────────────────────────────
 
   async auditLog(itemId?: string): Promise<AuditEntry[]> {
@@ -496,9 +555,10 @@ export class Vault {
         item_id: string | null;
         field_name: string | null;
         action: string;
+        actor: string | null;
         occurred_at: string;
       }>(
-        'SELECT * FROM dcrypt_vault.audit_log WHERE item_id = $1 ORDER BY occurred_at DESC',
+        'SELECT * FROM dcrypt_vault.audit_log WHERE item_id = $1 ORDER BY occurred_at DESC, id DESC',
         [itemId]
       )
       : await this.database.query<{
@@ -506,13 +566,15 @@ export class Vault {
         item_id: string | null;
         field_name: string | null;
         action: string;
+        actor: string | null;
         occurred_at: string;
-      }>('SELECT * FROM dcrypt_vault.audit_log ORDER BY occurred_at DESC');
+      }>('SELECT * FROM dcrypt_vault.audit_log ORDER BY occurred_at DESC, id DESC');
     return result.rows.map((row) => ({
       id: row.id,
       itemId: row.item_id,
       fieldName: row.field_name,
       action: row.action,
+      actor: row.actor ?? null,
       occurredAt: row.occurred_at,
     }));
   }
@@ -555,6 +617,14 @@ const ADDED_ENUM_VALUES: readonly string[] = [
   "ALTER TYPE dcrypt_vault.item_kind ADD VALUE IF NOT EXISTS 'account'",
   "ALTER TYPE dcrypt_vault.item_kind ADD VALUE IF NOT EXISTS 'api_key'",
   "ALTER TYPE dcrypt_vault.field_purpose ADD VALUE IF NOT EXISTS 'token'",
+];
+
+/**
+ * pgpm changes added after vaults already existed, each re-runnable, with a
+ * relation whose presence proves the change was applied. See ensureSchema.
+ */
+const ADDED_CHANGES: readonly { name: string; probe: string }[] = [
+  { name: 'schemas/dcrypt_vault/agent_access', probe: 'dcrypt_vault.agent_access' },
 ];
 
 interface CopySpec {
@@ -614,9 +684,10 @@ const COPY_ORDER: CopySpec[] = [
   { table: 'tags', columns: ['id', 'name'], onConflict: '(name) DO NOTHING' },
   { table: 'item_tags', columns: ['item_id', 'tag_id'], onConflict: 'DO NOTHING' },
   { table: 'urls', columns: ['id', 'item_id', 'url'], onConflict: 'DO NOTHING' },
+  { table: 'agent_access', columns: ['item_id', 'granted_at'], onConflict: 'DO NOTHING' },
   {
     table: 'audit_log',
-    columns: ['id', 'item_id', 'field_name', 'action', 'occurred_at'],
+    columns: ['id', 'item_id', 'field_name', 'action', 'actor', 'occurred_at'],
   },
 ];
 
