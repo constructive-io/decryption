@@ -278,7 +278,7 @@ export const decryptWorkspaceCommand = async (argv: ParsedArgs, prompter: Inquir
     : [];
   if (openable.length) {
     // The one prompt. A wrong passphrase fails here, before any bundle is opened.
-    const identity = loadIdentity(await resolvePassphrase(argv, prompter, { message: 'Identity passphrase' }));
+    const identity = loadIdentity(await resolvePassphrase(argv, prompter, { message: 'Identity passphrase', remembered: 'identity' }));
     try {
       for (const item of openable) await decryptSection(workspace, item, identity, outcomes);
     } finally {

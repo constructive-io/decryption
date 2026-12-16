@@ -262,7 +262,10 @@ const unlockFileKey = async (
     );
   }
   const identity = loadIdentity(
-    await resolvePassphrase(argv, prompter, { message: 'Identity passphrase' })
+    await resolvePassphrase(argv, prompter, {
+      message: 'Identity passphrase',
+      remembered: 'identity',
+    })
   );
   try {
     return unwrapWithIdentity(header, identity);

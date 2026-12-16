@@ -39,6 +39,7 @@ dcrypt --help
 | `dcrypt keys generate\|show\|verify` | Your X25519 identity, stored encrypted |
 | `dcrypt secrets …` | Team secrets files, `.env` generation, recipient management |
 | `dcrypt keychain set\|get\|del\|list` | Named local secrets, always encrypted |
+| `dcrypt passphrase remember\|forget\|status` | Let this computer remember your identity or vault passphrase |
 | `dcrypt shamir split\|combine` | Authenticated Shamir shares |
 | `dcrypt salt generate\|encrypt\|decrypt` | Two-layer encryption (data under a salt, salt under your passphrase) |
 | `dcrypt cosmology decrypt\|encrypt\|upgrade` | Read, write and migrate data in the cosmology CLI format |
@@ -249,6 +250,25 @@ to establish and what an extraction is verified against.
   writing a plaintext `.env` to disk.
 - `dcrypt keychain` has no plaintext mode. The old cosmology CLI stored the *plaintext* when you
   passed `--encrypted`; that bug is not reproduced here.
+
+## Remembering a passphrase
+
+`dcrypt passphrase remember identity` (or `vault`) checks the passphrase, then keeps it in the
+operating system's credential store: Keychain on macOS, the system keyring on Linux (through
+`secret-tool`). After that, commands that need it stop asking.
+
+```bash
+dcrypt passphrase remember identity
+dcrypt secrets get DATABASE_URL        # no prompt
+dcrypt passphrase status               # what is remembered, never the value
+dcrypt passphrase forget identity
+```
+
+- The encrypted files do not change and still open with the passphrase on any other machine.
+- `--passphrase-file`, `DCRYPT_PASSPHRASE` and `--passphrase-stdin` still win; `--ask` forces the prompt.
+- Anything running as you can ask the credential store for the passphrase, as it can read
+  `DCRYPT_PASSPHRASE` from your shell. Do not remember one on a shared account.
+- Windows is not supported yet.
 
 ## Non-interactive use
 
