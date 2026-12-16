@@ -102,7 +102,8 @@ describe('dcrypt vault, more than one', () => {
     at(cy);
     expect(await run(`vault restore ${rotated} --as company`)).toBe(0);
     expect(await run(`vault recovery use --vault company --share ${shares[0]}`)).toBe(EXIT.usage);
-    expect(await run(`vault recovery use --vault company --share ${shares[2]} --share ${shares[0]}`)).toBe(0);
+    const custody = file('shares.txt', `${shares[2]}\n${shares[0]}\n`);
+    expect(await run(`vault recovery use --vault company --in ${custody}`)).toBe(0);
     expect(await run('vault item get db --vault company --reveal --json')).toBe(0);
     expect(json<{ fields: Record<string, string> }>().fields.password).toBe('postgres://prod');
   });
@@ -122,6 +123,9 @@ describe('dcrypt vault, more than one', () => {
     expect(await run(`vault item add todo --vault scratch --kind note --in ${note}`)).toBe(0);
     expect(await run('vault item get todo --vault scratch --reveal --json')).toBe(0);
     expect(json<{ fields: Record<string, string> }>().fields.value).toBe('the wifi password');
+
+    // its only way in lives in another vault, so a copy sent elsewhere could never be opened
+    expect(await run(`vault backup --vault scratch --out ${file('scratch.dcryptvault')}`)).toBe(EXIT.usage);
 
     const plain = file('personal.dcrypt');
     expect(await run(`vault backup --out ${plain}`)).toBe(0);

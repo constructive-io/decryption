@@ -25,7 +25,7 @@ import {
   VaultSlot,
   withSlot,
 } from '@decryption/vault';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
 import { dirname } from 'path';
@@ -72,7 +72,9 @@ Subcommands:
   share add <dcrypt1…>    Let a teammate's key open it ("--label <name>")
   share rm <label|key>    Take a key away; the vault is encrypted again under a new key
   recovery setup          Split a recovery key into shares for custodians
-  recovery use            Regain access with enough shares ("--share" once per share)
+  recovery use            Regain access with enough shares, one per line on stdin or
+                          in "--in <file>" ("--share" also works, but other
+                          programs on the computer can see command arguments)
   backup --out <file>     Copy the vault, still encrypted, to send or keep
   restore <file>          Load a backup as a vault ("--as <name>", "--replace")
   item list               List items (titles and kinds, never values)
@@ -339,18 +341,20 @@ const backup = (argv: ParsedArgs): void => {
   if (!lock) {
     copyFileSync(vaultFile(name), argv.out);
   } else {
+    // a slot that points into another vault only means something on this computer
+    const slots = lock.slots.filter((slot) => slot.type !== 'vault');
+    if (!slots.length) {
+      throw new CliError(
+        `vault "${name}" only opens through another vault here; give it a key or passphrase of its own first, e.g. "dcrypt vault share add <your dcrypt1… key> --vault ${name}"`
+      );
+    }
     const bundle: VaultBundle = {
       dcrypt_vault: 1,
       name,
-      lock,
+      lock: { ...lock, slots },
       data: readFileSync(vaultFile(name)).toString('base64'),
     };
     writeFileSync(argv.out, JSON.stringify(bundle) + '\n', { mode: 0o600 });
-    if (lock.slots.every((slot) => slot.type === 'vault')) {
-      process.stderr.write(
-        `warning: "${name}" only opens through another vault, so this backup needs that vault's backup too\n`
-      );
-    }
   }
   emit({ ...argv, out: undefined }, { name, out: argv.out }, () => `backed up vault "${name}" to ${argv.out}; it is still encrypted`);
 };
@@ -379,17 +383,19 @@ const restore = (argv: ParsedArgs): void => {
   if (!wanted) throw new CliError('name the vault this backup becomes: --as <name>');
   const name = wanted === DEFAULT_VAULT ? wanted : assertVaultName(wanted);
   if (bundle && name === DEFAULT_VAULT) throw new CliError('that backup cannot become the personal vault; pick another --as <name>');
+  const lock = bundle ? { ...parseLock(JSON.stringify(bundle.lock)), name } : null;
   const file = vaultFile(name);
   if (existsSync(file)) {
     if (!newArgv.replace) {
       throw new CliError(`vault "${name}" already exists; pass --as <name> for a new one, or --replace`);
     }
+    // the vault being replaced stays openable: its file and its lock are kept side by side
     renameSync(file, `${file}.replaced`);
+    if (existsSync(vaultLockFile(name))) renameSync(vaultLockFile(name), `${vaultLockFile(name)}.replaced`);
   }
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, data, { mode: 0o600 });
-  if (bundle) writeLock({ ...parseLock(JSON.stringify(bundle.lock)), name });
-  else if (name !== DEFAULT_VAULT) rmSync(vaultLockFile(name), { force: true });
+  if (lock) writeLock(lock);
   emit(newArgv, describe(name), () => `restored vault "${name}"\n${describeLine(describe(name))}`);
 };
 
@@ -403,7 +409,7 @@ const sharesFrom = (argv: ParsedArgs): string[] => {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
-  if (shares.length < 2) throw new CliError('at least two shares are required; pass --share once per share');
+  if (shares.length < 2) throw new CliError('at least two shares are required, one per line on stdin or in --in <file>');
   return shares;
 };
 
