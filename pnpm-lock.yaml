@@ -450,6 +450,12 @@ importers:
       "@decryption/keys":
         specifier: workspace:*
         version: link:../keys/dist
+      "@decryption/secrets":
+        specifier: workspace:*
+        version: link:../secrets/dist
+      "@decryption/shamir":
+        specifier: workspace:*
+        version: link:../shamir/dist
       "@electric-sql/pglite":
         specifier: ^0.5.4
         version: 0.5.4

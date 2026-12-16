@@ -41,6 +41,8 @@
     "@decryption/core": "workspace:*",
     "@decryption/hashes": "workspace:*",
     "@decryption/keys": "workspace:*",
+    "@decryption/secrets": "workspace:*",
+    "@decryption/shamir": "workspace:*",
     "@electric-sql/pglite": "^0.5.4",
     "@pgpmjs/core": "^6.34.0",
     "@pgpmjs/env": "^2.30.2",

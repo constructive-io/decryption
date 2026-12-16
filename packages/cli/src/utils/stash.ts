@@ -1,7 +1,8 @@
-import { decryptFromString, encryptToString, KdfParams, KdfProfile } from '@decryption/core';
-import { Identity, identityFromString, identityToString, recipientToString } from '@decryption/keys';
+import { KdfParams, KdfProfile } from '@decryption/core';
+import { Identity } from '@decryption/keys';
+import { openIdentity, sealIdentity, StoredIdentity, VaultStore } from '@decryption/vault';
 import { appstash, resolve } from 'appstash';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { keychainAccount } from './env';
@@ -32,36 +33,13 @@ export const keychainPath = (): string => {
   const file = account === 'dcrypt' ? 'keychain.json' : `keychain-${account}.json`;
   return resolve(dirs(), 'data', file);
 };
-/** The vault every command uses unless `--vault` names another. */
-export const DEFAULT_VAULT = 'personal';
-const vaultsDir = (): string => join(resolve(dirs(), 'data', 'db'), 'vaults');
 /** An encrypted vault, shared with the desktop app. */
-export const vaultFile = (name: string = DEFAULT_VAULT): string =>
-  name === DEFAULT_VAULT
-    ? join(resolve(dirs(), 'data', 'db'), 'vault.dcrypt')
-    : join(vaultsDir(), `${name}.dcrypt`);
-/** How a vault unlocks; absent for a vault that opens with its master password directly. */
-export const vaultLockFile = (name: string): string => join(vaultsDir(), `${name}.lock.json`);
-/** Every vault on this computer, the default one first. */
-export const vaultNames = (): string[] => {
-  const named = existsSync(vaultsDir())
-    ? readdirSync(vaultsDir())
-      .filter((file) => file.endsWith('.dcrypt'))
-      .map((file) => file.slice(0, -'.dcrypt'.length))
-      .sort()
-    : [];
-  return existsSync(vaultFile()) ? [DEFAULT_VAULT, ...named] : named;
-};
+export const vaultFile = (name?: string): string =>
+  new VaultStore({ dir: resolve(dirs(), 'data', 'db'), modulePath: '' }).file(name);
 export const vaultPath = (name: string): string =>
   join(resolve(dirs(), 'data', 'vaults'), `${name}.json`);
 
-export interface StoredIdentity {
-  version: 1;
-  /** Public recipient string — safe to store in the clear, and to share. */
-  recipient: string;
-  /** Armored envelope holding the private key. */
-  encrypted: string;
-}
+export type { StoredIdentity };
 
 export interface Keychain {
   version: 1;
@@ -75,11 +53,7 @@ export const saveIdentity = (
   passphrase: string,
   kdf: KdfProfile | KdfParams = 'moderate'
 ): StoredIdentity => {
-  const stored: StoredIdentity = {
-    version: 1,
-    recipient: recipientToString(identity.publicKey),
-    encrypted: encryptToString(identityToString(identity), passphrase, { kdf }),
-  };
+  const stored = sealIdentity(identity, passphrase, kdf);
   writeJson(identityPath(), stored);
   return stored;
 };
@@ -92,7 +66,7 @@ export const readStoredIdentity = (): StoredIdentity => {
 };
 
 export const loadIdentity = (passphrase: string): Identity =>
-  identityFromString(decryptFromString(readStoredIdentity().encrypted, passphrase));
+  openIdentity(readStoredIdentity(), passphrase);
 
 export const readKeychain = (): Keychain =>
   existsSync(keychainPath()) ? readJson<Keychain>(keychainPath()) : { version: 1, entries: {} };

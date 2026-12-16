@@ -19,6 +19,7 @@ import { toast } from 'sonner';
 
 import type { TotpEntry, VaultFieldMeta, VaultItem, VaultTag } from '../../../shared/api';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
+import { errorText } from '../lib/passphrase-prompt';
 import { BrandGlyph, useBrandIcons } from './BrandGlyph';
 
 const KIND_LABEL: Record<string, string> = {
@@ -52,6 +53,8 @@ export const ItemDetail = ({
   const [newFieldName, setNewFieldName] = useState('');
   const [newFieldValue, setNewFieldValue] = useState('');
   const [newTag, setNewTag] = useState('');
+  /** Non-null while a one-time code is being added to this item. */
+  const [codeKey, setCodeKey] = useState<string | null>(null);
   const [totp, setTotp] = useState<TotpEntry | null>(null);
   /** The field being edited, and the value typed so far. */
   const [editing, setEditing] = useState<{ name: string; value: string } | null>(null);
@@ -100,6 +103,18 @@ export const ItemDetail = ({
     };
   }, [hasTotpSeed, item.id]);
 
+  const attachCode = async () => {
+    if (!codeKey) return;
+    try {
+      await dcrypt.totp.attach(item.id, codeKey);
+      setCodeKey(null);
+      toast.success('One-time code added');
+      await refresh();
+    } catch (err) {
+      toast.error(errorText(err));
+    }
+  };
+
   const toggleReveal = async (name: string) => {
     if (revealed[name] !== undefined) {
       setRevealed((prev) => {
@@ -129,14 +144,24 @@ export const ItemDetail = ({
     if (!editing) return;
     // same name and purpose, so the vault replaces the value in place and the
     // database keeps the previous one in the item's password history
-    await dcrypt.fields.set(item.id, field.name, field.purpose, editing.value, field.concealed);
+    try {
+      await dcrypt.fields.set(item.id, field.name, field.purpose, editing.value, field.concealed);
+    } catch (err) {
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Updated ${field.name}`);
     await refresh();
   };
 
   const removeField = async (field: VaultFieldMeta) => {
-    await dcrypt.fields.remove(item.id, field.name);
     setRemoving(null);
+    try {
+      await dcrypt.fields.remove(item.id, field.name);
+    } catch (err) {
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Removed ${field.name}`);
     await refresh();
   };
@@ -169,7 +194,13 @@ export const ItemDetail = ({
   };
 
   const trash = async () => {
-    await dcrypt.items.trash(item.id);
+    try {
+      await dcrypt.items.trash(item.id);
+    } catch (err) {
+      setConfirmDelete(false);
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Moved "${item.title}" to trash`);
     setConfirmDelete(false);
     onDeleted();
@@ -258,6 +289,32 @@ export const ItemDetail = ({
           </div>
           <Progress value={(totp.remaining / totp.period) * 100} />
         </div>
+      )}
+
+      {!hasTotpSeed && item.kind === 'login' && loaded.itemId === item.id && (
+        codeKey === null ? (
+          <Button variant="outline" className="self-start" onClick={() => setCodeKey('')}>
+            <Plus className="size-4" /> One-time code
+          </Button>
+        ) : (
+          <div className="flex items-end gap-2">
+            <Input
+              autoFocus
+              placeholder="Setup key or otpauth:// link from the site"
+              value={codeKey}
+              onChange={(e) => setCodeKey(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void attachCode();
+                if (e.key === 'Escape') setCodeKey(null);
+              }}
+              className="font-mono"
+              aria-label="One-time code setup key"
+            />
+            <Button variant="outline" onClick={() => void attachCode()} disabled={!codeKey.trim()}>
+              Add code
+            </Button>
+          </div>
+        )
       )}
 
       <div className="flex flex-col gap-3">

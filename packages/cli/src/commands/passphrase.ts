@@ -10,7 +10,7 @@ import { emit } from '../utils/io';
 import { accountFor, labelFor, OsStore, osStores, REMEMBER_SLOTS, RememberSlot } from '../utils/os-store';
 import { rememberedFile, rememberedPassphrase, resolvePassphrase } from '../utils/passphrase';
 import { loadIdentity, vaultFile } from '../utils/stash';
-import { readLock, vaultName } from '../utils/vaults';
+import { vaultName, vaultStore } from '../utils/vaults';
 
 export const passphraseUsage = `
 Passphrase Command:
@@ -77,7 +77,7 @@ const check = (slot: RememberSlot, file: string, argv: ParsedArgs, passphrase: s
     return;
   }
   // the vault file is one envelope: opening it proves the password without starting the database
-  const lock = readLock(vaultName(argv));
+  const lock = vaultStore().readLock(vaultName(argv));
   if (lock) unlockWithPassphrase(lock, passphrase);
   else decrypt(new Uint8Array(readFileSync(file)), passphrase).fill(0);
 };

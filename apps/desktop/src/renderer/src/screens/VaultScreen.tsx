@@ -16,6 +16,7 @@ import { BrandGlyph, useBrandIcons } from '../components/BrandGlyph';
 import { ItemDetail } from '../components/ItemDetail';
 import { NewItemDialog } from '../components/NewItemDialog';
 import { dcrypt } from '../lib/ipc';
+import { errorText } from '../lib/passphrase-prompt';
 
 type Filter = 'all' | 'favorites' | 'trash';
 
@@ -63,7 +64,12 @@ export const VaultScreen = () => {
   };
 
   const destroy = async (item: VaultItem) => {
-    await dcrypt.items.destroy(item.id);
+    try {
+      await dcrypt.items.destroy(item.id);
+    } catch (err) {
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Deleted "${item.title}" permanently`);
     await refresh();
   };
