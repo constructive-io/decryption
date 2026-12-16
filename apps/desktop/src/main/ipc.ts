@@ -155,8 +155,10 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsTrash, async (id: string) => {
+    // the vault is picked before the check, so a switch in between cannot retarget the delete
+    const vault = service.current();
     await assertNotHeld(assertString(id));
-    await service.current().trashItem(assertString(id));
+    await vault.trashItem(id);
     service.scheduleSave();
   });
   handle(CHANNELS.itemsRestore, async (id: string) => {
@@ -164,8 +166,9 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsDestroy, async (id: string) => {
+    const vault = service.current();
     await assertNotHeld(assertString(id));
-    await service.current().deleteItemForever(assertString(id));
+    await vault.deleteItemForever(id);
     service.scheduleSave();
   });
   handle(CHANNELS.itemsSearch, (query: string) => service.current().searchItems(assertString(query)));
@@ -214,6 +217,9 @@ export const registerIpc = (service: VaultService): void => {
     const vault = service.current();
     const id = assertString(itemId);
     const { secret, period, digits } = parseTotpInput(assertString(secretOrUri));
+    if ((await vault.listFields(id)).some((field) => field.name === 'seed')) {
+      throw new Error('this item already has a field named "seed"; rename or remove it first');
+    }
     // `seed` is the field the vault database reads a code from
     await vault.setField(id, 'seed', 'totp_seed', secret);
     if (period !== 30) await vault.setField(id, 'period', 'text', String(period), false);

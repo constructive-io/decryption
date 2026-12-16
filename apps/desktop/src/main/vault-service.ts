@@ -253,7 +253,8 @@ export class VaultService {
       const vault = await this.store.open(name, this.secrets(passphrase));
       // dcrypt may have been locked while this one was opening
       if (this.vault !== personal || personal.isLocked) {
-        await vault.lock();
+        // nothing was changed, and its file may have been erased meanwhile
+        await vault.discard();
         throw new Error('vault is locked');
       }
       this.others.set(name, vault);
