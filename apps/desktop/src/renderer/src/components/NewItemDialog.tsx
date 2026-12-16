@@ -21,6 +21,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import type { ItemKind, VaultItem } from '../../../shared/api';
+import { parseTotpInput } from '../../../shared/otpauth';
 import { dcrypt } from '../lib/ipc';
 import { PasswordGenerator } from './PasswordGenerator';
 
@@ -65,6 +66,8 @@ export const NewItemDialog = ({
     if (!title.trim()) return;
     setBusy(true);
     try {
+      // checked before anything is saved, so a mistyped key does not leave half a login behind
+      if (kind === 'login' && seed.trim()) parseTotpInput(seed);
       const item = await dcrypt.items.create(kind, title.trim());
       if (kind === 'login') {
         if (username) await dcrypt.fields.set(item.id, 'username', 'username', username, false);
