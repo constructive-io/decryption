@@ -1,53 +1,23 @@
-import { parseHeader } from '@decryption/core';
-import { generateIdentity, recipientToString } from '@decryption/keys';
-import { recoverIdentity, splitRecoveryIdentity } from '@decryption/secrets';
-import { armorShare } from '@decryption/shamir';
 import {
-  createLock,
   FieldPurpose,
-  findRecipient,
-  generateVaultKey,
   ItemKind,
-  parseLock,
-  passphraseSlot,
-  recipientSlot,
-  rewrapLock,
-  slotsOf,
+  NewVaultLock,
   SlotType,
-  unlockWithIdentity,
   Vault,
-  VAULT_KEY_FIELD,
-  VAULT_KEY_KDF,
   VaultItem,
-  VaultLock,
-  VaultLockError,
-  vaultRefSlot,
-  VaultSlot,
-  withSlot,
+  VaultStore,
+  VaultSummary,
 } from '@decryption/vault';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
-import { dirname } from 'path';
 
 import { runSubcommand, takeFirst } from '../utils/dispatch';
 import { CliError, EXIT } from '../utils/errors';
 import { emit, readInput, writeOutput } from '../utils/io';
 import { resolvePassphrase } from '../utils/passphrase';
-import { DEFAULT_VAULT, readStoredIdentity, vaultFile, vaultLockFile, vaultNames } from '../utils/stash';
-import {
-  assertVaultName,
-  openUnlocked,
-  openVaultNamed,
-  readLock,
-  requireVault,
-  unlock,
-  UNLOCK_NAMES,
-  Unlocked,
-  vaultName,
-  writeLock,
-} from '../utils/vaults';
-import { resolveKdf } from './encrypt';
+import { readStoredIdentity, vaultFile } from '../utils/stash';
+import { inStore, openVaultNamed, secretsFrom, unlockSlot, vaultName, vaultStore } from '../utils/vaults';
 
 export const vaultUsage = `
 Vault Command:
@@ -136,154 +106,50 @@ const UNLOCK_LABEL: Record<SlotType, string> = {
   vault: 'another vault',
 };
 
-const describe = (name: string) => {
-  const lock = readLock(name);
-  return {
-    name,
-    file: vaultFile(name),
-    unlock: lock ? [...new Set(lock.slots.map((slot) => slot.type))] : ['master'],
-    sharedWith: lock
-      ? slotsOf(lock, 'recipient').map(({ recipient, label }) => ({ recipient, label: label ?? null }))
-      : [],
-    follows: lock ? slotsOf(lock, 'vault').map((slot) => slot.vault) : [],
-  };
-};
-
-const describeLine = (vault: ReturnType<typeof describe>): string => {
-  const ways = vault.unlock.map((type) =>
-    type === 'master' ? 'master password' : UNLOCK_LABEL[type as SlotType]
-  );
+const describeLine = (vault: VaultSummary): string => {
+  const ways = vault.unlock.map((type) => (type === 'master' ? 'master password' : UNLOCK_LABEL[type]));
   const shared = vault.sharedWith.length > 1 ? `, shared with ${vault.sharedWith.length}` : '';
   return `${vault.name.padEnd(16)} opens with ${ways.join(' or ')}${shared}`;
 };
 
 const status = async (argv: ParsedArgs): Promise<void> => {
-  const name = vaultName(argv);
-  const file = vaultFile(name);
-  emit(argv, { exists: existsSync(file), ...describe(name) }, () =>
-    existsSync(file)
-      ? `vault: ${file}\n${describeLine(describe(name))}`
-      : `no vault yet (would be created at ${file})`
+  const summary = vaultStore().describe(vaultName(argv));
+  const exists = existsSync(summary.file);
+  emit(argv, { exists, ...summary }, () =>
+    exists ? `vault: ${summary.file}\n${describeLine(summary)}` : `no vault yet (would be created at ${summary.file})`
   );
 };
 
 const list = (argv: ParsedArgs): void => {
-  const vaults = vaultNames().map(describe);
+  const vaults = vaultStore().list();
   emit(argv, vaults, () => vaults.map(describeLine).join('\n') || '(no vaults yet)');
-};
-
-/** argv for opening a second vault, where `--unlock` was said about the first. */
-const withoutUnlock = (argv: ParsedArgs): ParsedArgs => ({ ...argv, unlock: undefined });
-
-const storeKeyIn = async (
-  argv: ParsedArgs,
-  prompter: Inquirerer,
-  holderName: string,
-  write: (holder: Vault) => Promise<string>
-): Promise<string> => {
-  const holder = await openVaultNamed(withoutUnlock(argv), prompter, holderName);
-  try {
-    return await write(holder);
-  } finally {
-    await holder.lock();
-  }
 };
 
 const create = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const { first, newArgv } = takeFirst(argv);
   if (!first) throw new CliError('a vault name is required');
-  const name = assertVaultName(first);
-  if (name === DEFAULT_VAULT) {
-    throw new CliError('the personal vault is created the first time you use it');
-  }
-  if (existsSync(vaultFile(name))) throw new CliError(`vault "${name}" already exists`);
-  const how = UNLOCK_NAMES[String(newArgv.unlock ?? 'passphrase')];
-  if (!how) throw new CliError(`unknown --unlock "${newArgv.unlock}"; use passphrase, key or main`);
-
-  const key = generateVaultKey();
-  let slot: VaultSlot;
-  if (how === 'passphrase') {
+  const name = VaultStore.assertName(first);
+  const type = unlockSlot(newArgv) ?? 'passphrase';
+  if (vaultStore().exists(name)) throw new CliError(`vault "${name}" already exists`);
+  let how: NewVaultLock = { type: 'vault' };
+  if (type === 'passphrase') {
     const passphrase = await resolvePassphrase(newArgv, prompter, {
       message: `Passphrase for vault "${name}"`,
       confirm: true,
     });
-    slot = passphraseSlot(key, passphrase, resolveKdf(newArgv.kdf));
-  } else if (how === 'recipient') {
-    slot = recipientSlot(key, readStoredIdentity().recipient, String(newArgv.label ?? 'me'));
-  } else {
-    const item = await storeKeyIn(newArgv, prompter, DEFAULT_VAULT, async (holder) => {
-      const created = await holder.createItem('note', `Vault key: ${name}`);
-      await holder.setField(created.id, VAULT_KEY_FIELD, 'token', key);
-      return created.id;
-    });
-    slot = vaultRefSlot(DEFAULT_VAULT, item);
+    how = { type, passphrase };
+  } else if (type === 'recipient') {
+    how = { type, recipient: readStoredIdentity().recipient, label: String(newArgv.label ?? 'me') };
   }
-
-  const lock = createLock(name, [slot]);
-  const vault = await openUnlocked(name, { secret: key, kdf: VAULT_KEY_KDF, lock, via: slot.type });
-  await vault.lock();
-  writeLock(lock);
-  emit(newArgv, describe(name), () => `created vault "${name}", which opens with ${UNLOCK_LABEL[slot.type]}`);
-};
-
-/** A vault that opens with a master password gets a lock, so more ways to open it can be added. */
-const ensureLock = async (name: string, unlocked: Unlocked): Promise<Unlocked & { lock: VaultLock }> => {
-  if (unlocked.lock) return { ...unlocked, lock: unlocked.lock };
-  if (name === DEFAULT_VAULT) {
-    throw new CliError(
-      'the personal vault is yours alone; make one to share with "dcrypt vault create <name> --unlock key"'
-    );
-  }
-  const key = generateVaultKey();
-  const lock = createLock(name, [passphraseSlot(key, unlocked.secret, unlocked.kdf)]);
-  const vault = await openUnlocked(name, unlocked);
-  try {
-    await vault.changePassphrase(key);
-  } finally {
-    await vault.lock();
-  }
-  writeLock(lock);
-  return { secret: key, kdf: VAULT_KEY_KDF, lock, via: 'passphrase', passphrase: unlocked.secret };
-};
-
-/** Re-encrypts the vault under a new key, sealed only to the slots `lock` still has. */
-const rotate = async (
-  argv: ParsedArgs,
-  prompter: Inquirerer,
-  unlocked: Unlocked,
-  lock: VaultLock
-): Promise<void> => {
-  const next = generateVaultKey();
-  let rotated: VaultLock;
-  try {
-    rotated = rewrapLock(lock, next, {
-      passphrase: unlocked.via === 'passphrase' ? unlocked.passphrase : undefined,
-      kdf: resolveKdf(argv.kdf),
-    });
-  } catch (error) {
-    if (error instanceof VaultLockError) {
-      throw new CliError(`${error.message}; run this again with --unlock passphrase`);
-    }
-    throw error;
-  }
-  const vault = await openUnlocked(lock.name, unlocked);
-  try {
-    await vault.changePassphrase(next);
-  } finally {
-    await vault.lock();
-  }
-  writeLock(rotated);
-  for (const slot of slotsOf(rotated, 'vault')) {
-    await storeKeyIn(argv, prompter, slot.vault, async (holder) => {
-      await holder.setField(slot.item, VAULT_KEY_FIELD, 'token', next);
-      return slot.item;
-    });
-  }
+  const summary = await inStore((store) =>
+    store.create(name, how, { ...secretsFrom(newArgv, prompter), prefer: undefined })
+  );
+  emit(newArgv, summary, () => `created vault "${name}", which opens with ${UNLOCK_LABEL[type]}`);
 };
 
 const shareList = (argv: ParsedArgs): void => {
-  const { name, sharedWith } = describe(vaultName(argv));
-  requireVault(name);
+  const name = vaultName(argv);
+  const { sharedWith } = vaultStore().describe(name);
   emit(argv, sharedWith, () =>
     sharedWith.map(({ recipient, label }) => `${(label ?? '').padEnd(14)} ${recipient}`).join('\n') ||
     `vault "${name}" is not shared with anyone`
@@ -295,25 +161,17 @@ const shareAdd = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =
   const recipient = first ?? (typeof argv.recipient === 'string' ? argv.recipient : undefined);
   if (!recipient) throw new CliError('a recipient is required: the "dcrypt1…" key of the person to share with');
   const name = vaultName(newArgv);
-  requireVault(name);
-  const unlocked = await ensureLock(name, await unlock(newArgv, prompter, name));
   const label = typeof newArgv.label === 'string' ? newArgv.label : undefined;
-  writeLock(withSlot(unlocked.lock, recipientSlot(unlocked.secret, recipient, label)));
-  emit(newArgv, describe(name), () => `vault "${name}" now opens with ${label ?? recipient}'s key`);
+  const summary = await inStore((store) => store.share(name, recipient, label, secretsFrom(newArgv, prompter)));
+  emit(newArgv, summary, () => `vault "${name}" now opens with ${label ?? recipient}'s key`);
 };
 
 const shareRm = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const { first, newArgv } = takeFirst(argv);
   if (!first) throw new CliError('say who to remove: a label or a "dcrypt1…" key');
   const name = vaultName(newArgv);
-  requireVault(name);
-  const unlocked = await unlock(newArgv, prompter, name);
-  const slot = unlocked.lock && findRecipient(unlocked.lock, first);
-  if (!unlocked.lock || !slot) throw new CliError(`vault "${name}" is not shared with "${first}"`, EXIT.notFound);
-  const slots = unlocked.lock.slots.filter((existing) => existing !== slot);
-  if (!slots.length) throw new CliError('that is the only way this vault opens; add another first');
-  await rotate(newArgv, prompter, unlocked, { ...unlocked.lock, slots });
-  emit(newArgv, describe(name), () => `removed "${first}"; vault "${name}" was encrypted again under a new key`);
+  const summary = await inStore((store) => store.unshare(name, first, secretsFrom(newArgv, prompter)));
+  emit(newArgv, summary, () => `removed "${first}"; vault "${name}" was encrypted again under a new key`);
 };
 
 const shareCommand = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =>
@@ -323,145 +181,65 @@ const shareCommand = async (argv: ParsedArgs, prompter: Inquirerer): Promise<voi
     handlers: { list: shareList, add: shareAdd, rm: shareRm },
   });
 
-interface VaultBundle {
-  dcrypt_vault: 1;
-  name: string;
-  lock: VaultLock;
-  /** The encrypted vault file, base64. */
-  data: string;
-}
-
-const backup = (argv: ParsedArgs): void => {
+const backup = async (argv: ParsedArgs): Promise<void> => {
   const name = vaultName(argv);
-  requireVault(name);
-  if (typeof argv.out !== 'string' || !argv.out.length || argv.out === '-') {
+  const out = argv.out;
+  if (typeof out !== 'string' || !out.length || out === '-') {
     throw new CliError('say where the backup goes: --out <file>');
   }
-  const lock = readLock(name);
-  if (!lock) {
-    copyFileSync(vaultFile(name), argv.out);
-  } else {
-    // a slot that points into another vault only means something on this computer
-    const slots = lock.slots.filter((slot) => slot.type !== 'vault');
-    if (!slots.length) {
-      throw new CliError(
-        `vault "${name}" only opens through another vault here; give it a key or passphrase of its own first, e.g. "dcrypt vault share add <your dcrypt1… key> --vault ${name}"`
-      );
-    }
-    const bundle: VaultBundle = {
-      dcrypt_vault: 1,
-      name,
-      lock: { ...lock, slots },
-      data: readFileSync(vaultFile(name)).toString('base64'),
-    };
-    writeFileSync(argv.out, JSON.stringify(bundle) + '\n', { mode: 0o600 });
-  }
-  emit({ ...argv, out: undefined }, { name, out: argv.out }, () => `backed up vault "${name}" to ${argv.out}; it is still encrypted`);
+  writeFileSync(out, await inStore((store) => store.export(name)), { mode: 0o600 });
+  emit({ ...argv, out: undefined }, { name, out }, () => `backed up vault "${name}" to ${out}; it is still encrypted`);
 };
 
-const restore = (argv: ParsedArgs): void => {
+const restore = async (argv: ParsedArgs): Promise<void> => {
   const { first, newArgv } = takeFirst(argv);
   const source = first ?? (typeof argv.in === 'string' ? argv.in : undefined);
   if (!source || !existsSync(source)) throw new CliError('a backup file is required', EXIT.notFound);
-  const raw = readFileSync(source);
-
-  let bundle: VaultBundle | null = null;
-  if (raw[0] === 0x7b) {
-    try {
-      bundle = JSON.parse(raw.toString('utf8')) as VaultBundle;
-    } catch {
-      throw new CliError(`${source} is not a vault backup`, EXIT.corrupt);
-    }
-    if (bundle.dcrypt_vault !== 1 || typeof bundle.data !== 'string') {
-      throw new CliError(`${source} is not a vault backup`, EXIT.corrupt);
-    }
-  }
-  const data = bundle ? new Uint8Array(Buffer.from(bundle.data, 'base64')) : new Uint8Array(raw);
-  parseHeader(data);
-
-  const wanted = typeof newArgv.as === 'string' ? newArgv.as : bundle?.name;
-  if (!wanted) throw new CliError('name the vault this backup becomes: --as <name>');
-  const name = wanted === DEFAULT_VAULT ? wanted : assertVaultName(wanted);
-  if (bundle && name === DEFAULT_VAULT) throw new CliError('that backup cannot become the personal vault; pick another --as <name>');
-  const lock = bundle ? { ...parseLock(JSON.stringify(bundle.lock)), name } : null;
-  const file = vaultFile(name);
-  if (existsSync(file)) {
-    if (!newArgv.replace) {
-      throw new CliError(`vault "${name}" already exists; pass --as <name> for a new one, or --replace`);
-    }
-    // the vault being replaced stays openable: its file and its lock are kept side by side
-    renameSync(file, `${file}.replaced`);
-    rmSync(`${vaultLockFile(name)}.replaced`, { force: true });
-    if (existsSync(vaultLockFile(name))) renameSync(vaultLockFile(name), `${vaultLockFile(name)}.replaced`);
-  }
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, data, { mode: 0o600 });
-  if (lock) writeLock(lock);
-  else if (name !== DEFAULT_VAULT) rmSync(vaultLockFile(name), { force: true });
-  emit(newArgv, describe(name), () => `restored vault "${name}"\n${describeLine(describe(name))}`);
+  const summary = await inStore((store) =>
+    store.import(new Uint8Array(readFileSync(source)), {
+      as: typeof newArgv.as === 'string' ? newArgv.as : undefined,
+      replace: Boolean(newArgv.replace),
+    })
+  );
+  emit(newArgv, summary, () => `restored vault "${summary.name}"\n${describeLine(summary)}`);
 };
-
-const BREAK_GLASS = 'break-glass';
 
 const sharesFrom = (argv: ParsedArgs): string[] => {
   const flags = argv.share;
-  const shares = flags
+  return flags
     ? (Array.isArray(flags) ? flags : [flags]).map(String)
     : readInput(argv)
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean);
-  if (shares.length < 2) throw new CliError('at least two shares are required, one per line on stdin or in --in <file>');
-  return shares;
 };
 
 const recoverySetup = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const name = vaultName(argv);
-  requireVault(name);
-  const unlocked = await ensureLock(name, await unlock(argv, prompter, name));
-  if (findRecipient(unlocked.lock, BREAK_GLASS)) {
-    throw new CliError(
-      `vault "${name}" already has recovery shares; retire them first with "dcrypt vault share rm ${BREAK_GLASS}"`
-    );
-  }
   const shares = Number(argv.shares ?? 5);
   const threshold = Number(argv.threshold ?? 3);
-  const recovery = generateIdentity();
-  try {
-    const produced = splitRecoveryIdentity(recovery, { shares, threshold }).map(armorShare);
-    writeLock(
-      withSlot(
-        unlocked.lock,
-        recipientSlot(unlocked.secret, recipientToString(recovery.publicKey), BREAK_GLASS)
-      )
-    );
-    emit(argv, { name, threshold, shares: produced }, () =>
-      [
-        `Any ${threshold} of these ${shares} shares open vault "${name}". Give one to each custodian; they are not stored anywhere.`,
-        ...produced,
-      ].join('\n')
-    );
-  } finally {
-    recovery.privateKey.fill(0);
-  }
+  const produced = await inStore((store) =>
+    store.setupRecovery(name, { shares, threshold }, secretsFrom(argv, prompter))
+  );
+  emit(argv, { name, threshold, shares: produced }, () =>
+    [
+      `Any ${threshold} of these ${shares} shares open vault "${name}". Give one to each custodian; they are not stored anywhere.`,
+      ...produced,
+    ].join('\n')
+  );
 };
 
-const recoveryUse = (argv: ParsedArgs): void => {
+const recoveryUse = async (argv: ParsedArgs): Promise<void> => {
   const name = vaultName(argv);
-  requireVault(name);
-  const lock = readLock(name);
-  if (!lock || !findRecipient(lock, BREAK_GLASS)) {
-    throw new CliError(`vault "${name}" has no recovery shares`, EXIT.notFound);
-  }
   const recipient = typeof argv.recipient === 'string' ? argv.recipient : readStoredIdentity().recipient;
-  const recovery = recoverIdentity(sharesFrom(argv));
-  try {
-    const label = typeof argv.label === 'string' ? argv.label : 'recovered';
-    writeLock(withSlot(lock, recipientSlot(unlockWithIdentity(lock, recovery), recipient, label)));
-  } finally {
-    recovery.privateKey.fill(0);
-  }
-  emit(argv, describe(name), () => `vault "${name}" now opens with the key ${recipient}`);
+  const label = typeof argv.label === 'string' ? argv.label : undefined;
+  const summary = await inStore((store) => {
+    store.require(name);
+    // said before anyone is asked for their share
+    if (!store.hasRecovery(name)) throw new CliError(`vault "${name}" has no recovery shares`, EXIT.notFound);
+    return store.recover(name, sharesFrom(argv), recipient, label);
+  });
+  emit(argv, summary, () => `vault "${name}" now opens with the key ${recipient}`);
 };
 
 const recoveryCommand = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =>
