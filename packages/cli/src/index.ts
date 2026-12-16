@@ -13,6 +13,7 @@ export * from './utils/passphrase';
 export * from './utils/recipients';
 export * from './utils/stash';
 export * from './utils/temp';
+export * from './utils/vaults';
 
 export const options: Partial<CLIOptions> = {
   minimistOpts: {
@@ -32,10 +33,14 @@ export const options: Partial<CLIOptions> = {
       'recipient',
       'recipients-file',
       'workspace',
+      'unlock',
+      'as',
+      'label',
+      'share',
     ],
     // declared so that a flag never takes the positional after it as its value:
     // `dcrypt encrypt --binary "some text"`, `dcrypt decrypt-workspace --force finance`
-    boolean: ['binary', 'force', 'json', 'staged', 'all', 'ask'],
+    boolean: ['binary', 'force', 'json', 'staged', 'all', 'ask', 'replace'],
   },
 };
 

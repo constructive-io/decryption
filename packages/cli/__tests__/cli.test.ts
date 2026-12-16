@@ -8,7 +8,7 @@ import { dispatch, EXIT, options } from '../src';
 
 // Argon2id in pure JavaScript is slow under jest even at the minimum cost, and several tests
 // derive a handful of keys each.
-jest.setTimeout(120000);
+jest.setTimeout(300000);
 
 /** Armored envelopes are prefixed rather than PEM-wrapped. */
 const ARMOR_PREFIX = 'dcrypt.v1.';

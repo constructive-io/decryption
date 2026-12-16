@@ -1,7 +1,7 @@
 import { decryptFromString, encryptToString, KdfParams, KdfProfile } from '@decryption/core';
 import { Identity, identityFromString, identityToString, recipientToString } from '@decryption/keys';
 import { appstash, resolve } from 'appstash';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 
 import { keychainAccount } from './env';
@@ -15,6 +15,8 @@ import { CliError, EXIT } from './errors';
  *   config/identity.json   the user's X25519 identity, encrypted under a passphrase
  *   data/keychain.json     named secrets, each encrypted under a passphrase
  *                          (KEYCHAIN_ACCOUNT selects keychain-<account>.json instead)
+ *   data/db/vault.dcrypt   the personal vault
+ *   data/db/vaults/<name>.dcrypt     every other vault, with <name>.lock.json saying how it unlocks
  *   data/vaults/<name>.json team secrets files
  * ```
  *
@@ -30,8 +32,26 @@ export const keychainPath = (): string => {
   const file = account === 'dcrypt' ? 'keychain.json' : `keychain-${account}.json`;
   return resolve(dirs(), 'data', file);
 };
-/** The local encrypted vault, shared with the desktop app. */
-export const vaultFile = (): string => join(resolve(dirs(), 'data', 'db'), 'vault.dcrypt');
+/** The vault every command uses unless `--vault` names another. */
+export const DEFAULT_VAULT = 'personal';
+const vaultsDir = (): string => join(resolve(dirs(), 'data', 'db'), 'vaults');
+/** An encrypted vault, shared with the desktop app. */
+export const vaultFile = (name: string = DEFAULT_VAULT): string =>
+  name === DEFAULT_VAULT
+    ? join(resolve(dirs(), 'data', 'db'), 'vault.dcrypt')
+    : join(vaultsDir(), `${name}.dcrypt`);
+/** How a vault unlocks; absent for a vault that opens with its master password directly. */
+export const vaultLockFile = (name: string): string => join(vaultsDir(), `${name}.lock.json`);
+/** Every vault on this computer, the default one first. */
+export const vaultNames = (): string[] => {
+  const named = existsSync(vaultsDir())
+    ? readdirSync(vaultsDir())
+      .filter((file) => file.endsWith('.dcrypt'))
+      .map((file) => file.slice(0, -'.dcrypt'.length))
+      .sort()
+    : [];
+  return existsSync(vaultFile()) ? [DEFAULT_VAULT, ...named] : named;
+};
 export const vaultPath = (name: string): string =>
   join(resolve(dirs(), 'data', 'vaults'), `${name}.json`);
 

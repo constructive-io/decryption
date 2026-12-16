@@ -14,6 +14,8 @@ export interface PassphraseOptions {
   message?: string;
   /** Which remembered passphrase may answer instead of a prompt (`dcrypt passphrase remember`). */
   remembered?: RememberSlot;
+  /** The file the remembered passphrase opens, when it is not the slot's default one. */
+  file?: string;
 }
 
 export const rememberedFile = (slot: RememberSlot): string =>
@@ -23,10 +25,10 @@ export const rememberedFile = (slot: RememberSlot): string =>
  * The passphrase the OS credential store holds for `slot`, or null. A passphrase outlives the
  * file it opened when that file is erased, and must not then answer for whatever replaces it.
  */
-export const rememberedPassphrase = (slot: RememberSlot): string | null =>
-  existsSync(rememberedFile(slot))
-    ? (osStores.current()?.get(accountFor(slot, rememberedFile(slot))) ?? null)
-    : null;
+export const rememberedPassphrase = (
+  slot: RememberSlot,
+  file: string = rememberedFile(slot)
+): string | null => (existsSync(file) ? (osStores.current()?.get(accountFor(slot, file)) ?? null) : null);
 
 /** The slot whose remembered passphrase answered last, so a rejection can say what to do about it. */
 export const lastRemembered: { slot: RememberSlot | null } = { slot: null };
@@ -68,7 +70,7 @@ export const resolvePassphrase = async (
   }
 
   if (options.remembered && !argv.ask) {
-    const remembered = rememberedPassphrase(options.remembered);
+    const remembered = rememberedPassphrase(options.remembered, options.file);
     if (remembered !== null) {
       lastRemembered.slot = options.remembered;
       return remembered;

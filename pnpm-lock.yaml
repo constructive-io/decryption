@@ -447,6 +447,9 @@ importers:
       "@decryption/hashes":
         specifier: workspace:*
         version: link:../hashes/dist
+      "@decryption/keys":
+        specifier: workspace:*
+        version: link:../keys/dist
       "@electric-sql/pglite":
         specifier: ^0.5.4
         version: 0.5.4
