@@ -102,7 +102,7 @@ export const NewItemDialog = ({
               <Label>Type</Label>
               <Select value={kind} onValueChange={(v) => setKind(v as ItemKind)}>
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue>{KINDS.find((k) => k.value === kind)?.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {KINDS.map((k) => (
