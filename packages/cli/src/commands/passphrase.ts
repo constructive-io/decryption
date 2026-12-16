@@ -1,4 +1,5 @@
 import { decrypt } from '@decryption/core';
+import { unlockWithPassphrase } from '@decryption/vault';
 import { existsSync, readFileSync } from 'fs';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
@@ -8,7 +9,8 @@ import { CliError, EXIT } from '../utils/errors';
 import { emit } from '../utils/io';
 import { accountFor, labelFor, OsStore, osStores, REMEMBER_SLOTS, RememberSlot } from '../utils/os-store';
 import { rememberedFile, rememberedPassphrase, resolvePassphrase } from '../utils/passphrase';
-import { loadIdentity } from '../utils/stash';
+import { loadIdentity, vaultFile } from '../utils/stash';
+import { readLock, vaultName } from '../utils/vaults';
 
 export const passphraseUsage = `
 Passphrase Command:
@@ -21,7 +23,8 @@ Passphrase Command:
   change, and still open with the passphrase anywhere else.
 
   identity   the passphrase that protects your X25519 identity
-  vault      the master password of the local vault
+  vault      the master password of the personal vault, or the passphrase of
+             the vault --vault names
 
 Subcommands:
   remember <which>        Check the passphrase, then store it
@@ -62,8 +65,7 @@ const requireStore = (): OsStore => {
 };
 
 /** Throws unless `passphrase` opens what `slot` protects, so a typo is never remembered. */
-const check = (slot: RememberSlot, passphrase: string): void => {
-  const file = rememberedFile(slot);
+const check = (slot: RememberSlot, file: string, argv: ParsedArgs, passphrase: string): void => {
   if (!existsSync(file)) {
     throw new CliError(
       slot === 'identity' ? 'no identity yet; run "dcrypt keys generate"' : 'no vault yet',
@@ -75,8 +77,14 @@ const check = (slot: RememberSlot, passphrase: string): void => {
     return;
   }
   // the vault file is one envelope: opening it proves the password without starting the database
-  decrypt(new Uint8Array(readFileSync(file)), passphrase).fill(0);
+  const lock = readLock(vaultName(argv));
+  if (lock) unlockWithPassphrase(lock, passphrase);
+  else decrypt(new Uint8Array(readFileSync(file)), passphrase).fill(0);
 };
+
+/** The file a remembered passphrase opens: the identity, or the vault `--vault` names. */
+const fileFor = (slot: RememberSlot, argv: ParsedArgs): string =>
+  slot === 'identity' ? rememberedFile(slot) : vaultFile(vaultName(argv));
 
 const remember = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const { slot, newArgv } = slotFrom(argv);
@@ -84,9 +92,10 @@ const remember = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =
   const passphrase = await resolvePassphrase(newArgv, prompter, {
     message: slot === 'identity' ? 'Identity passphrase' : 'Master password',
   });
-  check(slot, passphrase);
+  const file = fileFor(slot, newArgv);
+  check(slot, file, newArgv, passphrase);
   try {
-    store.set(accountFor(slot, rememberedFile(slot)), labelFor(slot), passphrase);
+    store.set(accountFor(slot, file), labelFor(slot), passphrase);
   } catch (error) {
     throw new CliError(error instanceof Error ? error.message : String(error));
   }
@@ -97,7 +106,7 @@ const forget = (argv: ParsedArgs): void => {
   const { slot, newArgv } = slotFrom(argv);
   const store = requireStore();
   try {
-    store.delete(accountFor(slot, rememberedFile(slot)));
+    store.delete(accountFor(slot, fileFor(slot, newArgv)));
   } catch (error) {
     throw new CliError(error instanceof Error ? error.message : String(error));
   }
@@ -108,7 +117,7 @@ const status = (argv: ParsedArgs): void => {
   const store = osStores.current();
   const slots = REMEMBER_SLOTS.map((slot) => ({
     slot,
-    remembered: rememberedPassphrase(slot) !== null,
+    remembered: rememberedPassphrase(slot, fileFor(slot, argv)) !== null,
   }));
   emit(argv, { store: store?.name ?? null, slots }, () =>
     store
