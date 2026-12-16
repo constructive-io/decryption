@@ -76,8 +76,8 @@ export const Loader = ({
           <path
             key={j}
             d={d}
-            fill={j === 1 ? '#01A1FF' : '#FFFFFF'}
-            stroke="#01A1FF"
+            fill={j === 1 ? 'var(--brand-blue)' : '#FFFFFF'}
+            stroke="var(--brand-blue)"
             strokeWidth={10}
             strokeLinejoin="round"
           />

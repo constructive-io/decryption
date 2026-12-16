@@ -5,17 +5,18 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Bright neutral light surfaces and blue-gray dark surfaces share a blue accent,
-   tuned independently for readable text and controls in each theme. */
+/* Constructive's brand.color.blue from design-system/tokens/brand.tokens.json.
+   Keep the same brand blue across themes, controls, focus rings and the mark. */
 :root {
+  --brand-blue: #01a1ff;
   --background: oklch(1 0 0);
   --foreground: oklch(0.265 0.012 265);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.265 0.012 265);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.265 0.012 265);
-  --primary: oklch(0.46 0.14 250);
-  --primary-foreground: oklch(0.99 0 0);
+  --primary: var(--brand-blue);
+  --primary-foreground: oklch(0.16 0.01 245);
   --secondary: oklch(0.94 0 0);
   --secondary-foreground: oklch(0.265 0.012 265);
   --muted: oklch(0.975 0 0);
@@ -26,7 +27,7 @@
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.86 0 0);
   --input: oklch(0.86 0 0);
-  --ring: oklch(0.46 0.14 250);
+  --ring: var(--brand-blue);
   --radius: 0.375rem;
 }
 
@@ -37,7 +38,7 @@
   --card-foreground: oklch(0.945 0.005 245);
   --popover: oklch(0.3 0.013 245);
   --popover-foreground: oklch(0.945 0.005 245);
-  --primary: oklch(0.688 0.1754 245.6151);
+  --primary: var(--brand-blue);
   --primary-foreground: oklch(0.16 0.01 245);
   --secondary: oklch(0.4 0.015 245);
   --secondary-foreground: oklch(0.95 0.005 245);
@@ -49,7 +50,7 @@
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.34 0.015 245);
   --input: oklch(0.34 0.015 245);
-  --ring: oklch(0.6 0.08 245);
+  --ring: var(--brand-blue);
   --radius: 0.375rem;
 }
 
