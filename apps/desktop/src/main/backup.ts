@@ -94,7 +94,7 @@ export const restoreVault = async (
   return { path: chosen, replaced: replaced ? kept : null };
 };
 
-const VAULT_FILE_FILTERS = [{ name: 'dcrypt vault', extensions: ['dcryptvault', 'dcrypt'] }];
+const VAULT_FILE_FILTERS = [{ name: 'Decryption vault', extensions: ['dcryptvault', 'dcrypt'] }];
 
 /**
  * Writes one vault, still encrypted, wherever the user points: the file to

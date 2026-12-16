@@ -67,7 +67,7 @@ export const Loader = ({
     fill="none"
     className={className}
     role={animate ? 'status' : 'img'}
-    aria-label={animate ? 'Loading' : 'dcrypt'}
+    aria-label={animate ? 'Loading' : 'Decryption by Constructive'}
   >
     <style>{KEYFRAMES}</style>
     {CUBES.map((paths, i) => (

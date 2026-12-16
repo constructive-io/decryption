@@ -103,8 +103,11 @@ const AppContent = () => {
         <div className={`flex h-full ${phase === 'opening' ? 'dcrypt-vault-settle' : ''}`}>
           <aside className="flex w-56 shrink-0 flex-col overflow-y-auto border-r bg-muted/40 p-3">
             <div className="mb-4 flex items-center gap-2 px-2 pt-1">
-              <ShieldCheck className="size-5 text-primary" />
-              <span className="text-lg font-semibold">dcrypt</span>
+              <ShieldCheck className="size-5 shrink-0 text-primary" />
+              <div className="flex min-w-0 flex-col">
+                <span className="text-lg font-semibold leading-tight">Decryption</span>
+                <span className="text-xs leading-tight text-muted-foreground">by Constructive</span>
+              </div>
             </div>
             <nav aria-label="Vault navigation" className="flex flex-col gap-1">
               {NAV.map(({ id, label, icon: Icon }) => (
@@ -186,7 +189,7 @@ const AppContent = () => {
               </Button>
               <Button variant="outline" className="w-full justify-start gap-2" onClick={lock}>
                 <Lock className="size-4" />
-                Lock dcrypt
+                Lock Decryption
               </Button>
             </div>
           </aside>

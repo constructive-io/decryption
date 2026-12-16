@@ -72,7 +72,7 @@ export const UnlockScreen = ({
         setRestored(true);
       }
     } catch {
-      setError('Could not open this backup. Choose an encrypted dcrypt personal-vault backup.');
+      setError('Could not open this backup. Choose an encrypted Decryption personal-vault backup.');
     } finally {
       setRestoring(false);
     }
@@ -126,7 +126,7 @@ export const UnlockScreen = ({
   return (
     <form className="flex w-80 flex-col gap-3" onSubmit={submit}>
       <div className="text-center">
-        <p className="font-medium">{creating ? 'Create your vault' : 'Unlock dcrypt'}</p>
+        <p className="font-medium">{creating ? 'Create your vault' : 'Unlock Decryption'}</p>
         <p className="text-sm text-muted-foreground">
           {creating
             ? 'Pick a master password. It never leaves this device and cannot be recovered.'
@@ -188,7 +188,7 @@ export const UnlockScreen = ({
           disabled={restoring}
           onClick={() => void openBackup()}
         >
-          {restoring ? 'Opening backup…' : 'Open a dcrypt backup…'}
+          {restoring ? 'Opening backup…' : 'Open a Decryption backup…'}
         </Button>
       )}
       {unlockKey?.enrolled && (

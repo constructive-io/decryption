@@ -276,7 +276,7 @@ export const registerIpc = (service: VaultService): void => {
   });
   handle(CHANNELS.unlockKeyForget, () => forgetUnlockKey());
   handle(CHANNELS.unlockKeyUnlock, async (): Promise<boolean> => {
-    const passphrase = await unlockSecret('unlock your dcrypt vault');
+    const passphrase = await unlockSecret('unlock your Decryption vault');
     if (!passphrase) return false;
     await service.unlock(passphrase);
     return true;

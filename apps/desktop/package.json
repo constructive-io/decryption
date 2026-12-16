@@ -2,7 +2,7 @@
   "name": "dcrypt-desktop",
   "version": "0.1.0",
   "private": true,
-  "productName": "dcrypt",
+  "productName": "Decryption by Constructive",
   "description": "Local-only encrypted vault desktop app: passwords, secrets, one-time codes and offline crypto tools",
   "author": "Constructive <developers@constructive.io>",
   "license": "MIT",

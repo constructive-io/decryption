@@ -314,7 +314,7 @@ export const TotpScreen = ({
           <DialogHeader>
             <DialogTitle>Import authenticator codes</DialogTitle>
             <DialogDescription>
-              Imports one-time codes only, not passwords. For an encrypted dcrypt vault, use Vaults
+              Imports one-time codes only, not passwords. For an encrypted Decryption vault, use Vaults
               &amp; sharing.
             </DialogDescription>
           </DialogHeader>

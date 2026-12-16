@@ -254,7 +254,7 @@ export const AccountsScreen = () => {
           <h2 className="text-xl font-semibold">Constructive connections</h2>
           <p className="text-sm text-muted-foreground">
             Sessions and API keys are held in this vault, encrypted like everything else. Signing in
-            is the only thing dcrypt sends over the network.
+            is the only thing Decryption sends over the network.
           </p>
         </div>
         <div className="flex gap-2">
@@ -458,7 +458,7 @@ export const AccountsScreen = () => {
           <DialogHeader>
             <DialogTitle>{showAuth === 'signUp' ? 'Create an account' : 'Sign in'}</DialogTitle>
             <DialogDescription>
-              dcrypt contacts the endpoint you name and stores the session in this vault. Your
+              Decryption contacts the endpoint you name and stores the session in this vault. Your
               account password is used for this request and not kept.
             </DialogDescription>
           </DialogHeader>
@@ -516,7 +516,7 @@ export const AccountsScreen = () => {
           <DialogHeader>
             <DialogTitle>New API key</DialogTitle>
             <DialogDescription>
-              The server shows a key's secret once. dcrypt writes it straight into the vault, so you
+              The server shows a key's secret once. Decryption writes it straight into the vault, so you
               can copy it whenever you need it.
             </DialogDescription>
           </DialogHeader>
@@ -583,7 +583,7 @@ export const AccountsScreen = () => {
                 className="font-mono"
               />
               <p className="text-xs text-muted-foreground">
-                Tag the key as that database&apos;s data-plane token, and dcrypt will serve it to a
+                Tag the key as that database&apos;s data-plane token, and Decryption will serve it to a
                 harness asking for one.
               </p>
             </div>
@@ -604,7 +604,7 @@ export const AccountsScreen = () => {
           <DialogHeader>
             <DialogTitle>Which database is this key for?</DialogTitle>
             <DialogDescription>
-              dcrypt serves a tagged key to a harness asking for that database&apos;s data token.
+              Decryption serves a tagged key to a harness asking for that database&apos;s data token.
               Only one key may claim a database — with two, it refuses rather than picks.
             </DialogDescription>
           </DialogHeader>
@@ -754,7 +754,7 @@ export const AccountsScreen = () => {
           <DialogHeader>
             <DialogTitle>Link a one-time code</DialogTitle>
             <DialogDescription>
-              When the server asks this account for MFA, dcrypt answers with the code you pick here.
+              When the server asks this account for MFA, Decryption answers with the code you pick here.
               Only the item is remembered — the seed stays where it is.
             </DialogDescription>
           </DialogHeader>

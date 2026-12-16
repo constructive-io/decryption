@@ -229,7 +229,7 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
           </div>
           <p className="text-muted-foreground text-sm">
             Back up other vaults with Export file in Vaults &amp; sharing. Restoring here locks
-            dcrypt and replaces only the personal vault; the file it replaces is kept alongside it.
+            Decryption and replaces only the personal vault; the file it replaces is kept alongside it.
             Unlock with the master password that backup was made with — changing your password later
             does not change older backups.
           </p>
@@ -334,8 +334,8 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
           <CardTitle className="text-destructive">Erase all data</CardTitle>
           <CardDescription>
             Deletes the vault, every stored password and code, the keychain and your identity file —
-            everything dcrypt keeps on this device. There is no undo and no cloud copy to recover
-            from; only a backup you made yourself can bring it back. dcrypt then starts fresh, as if
+            everything Decryption keeps on this device. There is no undo and no cloud copy to recover
+            from; only a backup you made yourself can bring it back. Decryption then starts fresh, as if
             newly installed.
           </CardDescription>
         </CardHeader>
@@ -357,7 +357,7 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
           <DialogHeader>
             <DialogTitle>Erase all data?</DialogTitle>
             <DialogDescription>
-              This permanently deletes {file} and every other dcrypt file on this device. It cannot
+              This permanently deletes {file} and every other Decryption file on this device. It cannot
               be undone.
             </DialogDescription>
           </DialogHeader>

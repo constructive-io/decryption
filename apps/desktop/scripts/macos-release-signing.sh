@@ -53,9 +53,11 @@ prepare() {
 
 verify() {
   local dmg=$1 zip=$2
-  local packaged_app="apps/desktop/release/dcrypt-darwin-arm64/dcrypt.app"
+  local app_name
+  app_name=$(node -p 'require("./apps/desktop/package.json").productName')
+  local packaged_app="apps/desktop/release/${app_name}-darwin-arm64/${app_name}.app"
   local stapled_zip="$MACOS_SIGNING_DIR/stapled.zip"
-  local app="$MACOS_SIGNING_DIR/unzipped/dcrypt.app"
+  local app="$MACOS_SIGNING_DIR/unzipped/${app_name}.app"
 
   ditto -c -k --sequesterRsrc --keepParent "$packaged_app" "$stapled_zip"
   ditto -x -k "$stapled_zip" "$MACOS_SIGNING_DIR/unzipped"
