@@ -11,9 +11,9 @@ import type { ForgeConfig } from '@electron-forge/shared-types';
 import { copyExternals } from './forge.externals';
 import { stagePgpmWorkspace } from './forge.pgpm';
 import { macReleaseSigning } from './forge.signing';
-import { version } from './package.json';
+import { productName, version } from './package.json';
 
-const APP_NAME = 'dcrypt';
+const APP_NAME = productName;
 const signing = macReleaseSigning(process.env);
 // `electron-vite build` writes the app to out/; that and package.json are all Forge packs.
 const PACKED = /^\/(out(\/.*)?|package\.json)$/;

@@ -31,7 +31,7 @@ export const buildMenu = (
       if (window) await dialog.showMessageBox(window, options);
       else await dialog.showMessageBox(options);
     } catch (err) {
-      dialog.showErrorBox('dcrypt', err instanceof Error ? err.message : String(err));
+      dialog.showErrorBox('Decryption by Constructive', err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -140,7 +140,7 @@ export const buildMenu = (
       role: 'help',
       submenu: [
         {
-          label: 'dcrypt on GitHub',
+          label: 'Decryption on GitHub',
           click: () => void shell.openExternal('https://github.com/constructive-io/decryption'),
         },
       ],

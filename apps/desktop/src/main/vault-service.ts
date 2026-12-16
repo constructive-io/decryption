@@ -264,7 +264,7 @@ export class VaultService {
 
   /** Saves and closes one vault, e.g. before it is encrypted again under a new key. */
   async close(name: string): Promise<void> {
-    if (name === DEFAULT_VAULT) throw new Error('lock dcrypt to close the personal vault');
+    if (name === DEFAULT_VAULT) throw new Error('lock Decryption to close the personal vault');
     const vault = this.others.get(name);
     this.others.delete(name);
     this.dirty.delete(name);

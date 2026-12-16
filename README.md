@@ -16,6 +16,8 @@
   </a>
 </p>
 
+**Decryption by Constructive** is the desktop vault app; **dcrypt** is its command-line companion.
+
 Dependency-light building blocks for mnemonics, envelope encryption, Shamir secret sharing and team
 secret management — plus the `dcrypt` CLI — built on vendored `@noble` and `@scure` primitives.
 Everything runs locally; the only code here that opens a socket is `dcrypt account`, which talks to the

@@ -37,7 +37,7 @@ import { errorText, usePassphrasePrompt } from '../lib/passphrase-prompt';
 const UNLOCK_CHOICES: { value: NewVaultUnlock; label: string; hint: string }[] = [
   {
     value: 'main',
-    label: 'Opens with dcrypt',
+    label: 'Opens with Decryption',
     hint: 'Nothing extra to type: it opens whenever your personal vault is open.'
   },
   {
@@ -190,7 +190,7 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
           {identity?.recipient && !identity.ready && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="key-passphrase">
-                This key was made with the dcrypt command line. Type its passphrase once and dcrypt
+                This key was made with the dcrypt command line. Type its passphrase once and Decryption
                 keeps it in your personal vault.
               </Label>
               <div className="flex gap-2">
