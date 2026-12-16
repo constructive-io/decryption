@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
 
@@ -19,9 +19,17 @@ export interface PassphraseOptions {
 export const rememberedFile = (slot: RememberSlot): string =>
   slot === 'identity' ? identityPath() : vaultFile();
 
-/** The passphrase the OS credential store holds for `slot`, or null. */
+/**
+ * The passphrase the OS credential store holds for `slot`, or null. A passphrase outlives the
+ * file it opened when that file is erased, and must not then answer for whatever replaces it.
+ */
 export const rememberedPassphrase = (slot: RememberSlot): string | null =>
-  osStores.current()?.get(accountFor(slot, rememberedFile(slot))) ?? null;
+  existsSync(rememberedFile(slot))
+    ? (osStores.current()?.get(accountFor(slot, rememberedFile(slot))) ?? null)
+    : null;
+
+/** The slot whose remembered passphrase answered last, so a rejection can say what to do about it. */
+export const lastRemembered: { slot: RememberSlot | null } = { slot: null };
 
 /**
  * Resolves a passphrase without ever accepting one on the command line.
@@ -61,7 +69,10 @@ export const resolvePassphrase = async (
 
   if (options.remembered && !argv.ask) {
     const remembered = rememberedPassphrase(options.remembered);
-    if (remembered !== null) return remembered;
+    if (remembered !== null) {
+      lastRemembered.slot = options.remembered;
+      return remembered;
+    }
   }
 
   if (!process.stdin.isTTY) {

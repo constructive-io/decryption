@@ -54,8 +54,9 @@ const macos = (exec: CommandRunner): OsStore => ({
     );
     if (this.get(account) !== secret) throw new Error('Keychain did not store the passphrase');
   },
-  delete: (account) => {
+  delete(account) {
     exec('security', ['delete-generic-password', '-s', SERVICE, '-a', account]);
+    if (this.get(account) !== null) throw new Error('Keychain still holds the passphrase');
   },
 });
 
@@ -74,8 +75,9 @@ const linux = (exec: CommandRunner): OsStore => ({
       );
     }
   },
-  delete: (account) => {
+  delete(account) {
     exec('secret-tool', ['clear', 'service', SERVICE, 'account', account]);
+    if (this.get(account) !== null) throw new Error('the system keyring still holds the passphrase');
   },
 });
 

@@ -96,7 +96,11 @@ const remember = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =
 const forget = (argv: ParsedArgs): void => {
   const { slot, newArgv } = slotFrom(argv);
   const store = requireStore();
-  store.delete(accountFor(slot, rememberedFile(slot)));
+  try {
+    store.delete(accountFor(slot, rememberedFile(slot)));
+  } catch (error) {
+    throw new CliError(error instanceof Error ? error.message : String(error));
+  }
   emit(newArgv, { slot, store: store.name, remembered: false }, () => `${slot} passphrase forgotten`);
 };
 

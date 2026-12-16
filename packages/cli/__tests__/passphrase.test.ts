@@ -1,9 +1,18 @@
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { Inquirerer, parseArgv } from 'inquirerer';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
-import { CommandRunner, createOsStore, dispatch, EXIT, options, OsStore, osStores } from '../src';
+import {
+  CommandRunner,
+  createOsStore,
+  dispatch,
+  EXIT,
+  identityPath,
+  options,
+  OsStore,
+  osStores,
+} from '../src';
 
 // Opening the vault starts a database, which is slow under jest.
 jest.setTimeout(300000);
@@ -93,6 +102,32 @@ describe('dcrypt passphrase', () => {
     const wrong = file('wrong.txt', 'not the passphrase');
     expect(await run(`passphrase remember identity --passphrase-file ${wrong}`)).toBe(EXIT.auth);
     expect(held.size).toBe(0);
+  });
+
+  it('says so when a remembered passphrase no longer opens the identity', async () => {
+    const pass = file('pass.txt', 'correct horse battery staple');
+    await run(`keys generate --kdf ${FAST_KDF} --passphrase-file ${pass}`);
+    await run(`passphrase remember identity --passphrase-file ${pass}`);
+    const [account] = [...held.keys()];
+    held.set(account, 'the passphrase before it was changed');
+    const errors: string[] = [];
+    jest.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      errors.push(String(chunk));
+      return true;
+    });
+    expect(await run('keys verify')).toBe(EXIT.auth);
+    expect(errors.join('')).toContain('retry with --ask');
+  });
+
+  it('does not answer for a file that is gone', async () => {
+    const pass = file('pass.txt', 'correct horse battery staple');
+    await run(`keys generate --kdf ${FAST_KDF} --passphrase-file ${pass}`);
+    await run(`passphrase remember identity --passphrase-file ${pass}`);
+    rmSync(identityPath());
+    out = [];
+    await run('passphrase status --json');
+    expect(JSON.parse(out.join('')).slots[0]).toEqual({ slot: 'identity', remembered: false });
+    expect(held.size).toBe(1);
   });
 
   it('keeps an explicit passphrase ahead of a remembered one', async () => {

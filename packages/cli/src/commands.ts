@@ -18,7 +18,8 @@ import { walletCommand } from './commands/wallet';
 import { decryptWorkspaceCommand, encryptSectionCommand, statusCommand } from './commands/workspace';
 import { Handler, takeFirst } from './utils/dispatch';
 import { envUsage } from './utils/env';
-import { exitCodeFor, messageFor } from './utils/errors';
+import { EXIT, exitCodeFor, messageFor } from './utils/errors';
+import { lastRemembered } from './utils/passphrase';
 
 export const usageText = `
 dcrypt — local-first encryption, wallets and team secrets
@@ -111,12 +112,20 @@ export const dispatch = async (argv: ParsedArgs, prompter: Inquirerer): Promise<
     return 1;
   }
 
+  lastRemembered.slot = null;
   try {
     await handler(newArgv, prompter);
     return 0;
   } catch (error) {
     process.stderr.write(`Error: ${messageFor(error)}\n`);
-    return exitCodeFor(error);
+    const code = exitCodeFor(error);
+    if (code === EXIT.auth && lastRemembered.slot) {
+      const slot = lastRemembered.slot;
+      process.stderr.write(
+        `The remembered ${slot} passphrase was used and may be out of date: retry with --ask, then run "dcrypt passphrase remember ${slot}".\n`
+      );
+    }
+    return code;
   }
 };
 
