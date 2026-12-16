@@ -13,6 +13,7 @@ module.exports = [
       '**/node_modules/**',
       '**/esm/**',
       '**/out/**',
+      'apps/desktop/release/**',
       // vendored forks — upstream code, linted (and formatted) by its own project
       'packages/{hashes,ciphers,curves,base,bip39,bip32}/**',
     ],

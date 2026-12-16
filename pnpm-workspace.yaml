@@ -70,6 +70,8 @@ minimumReleaseAgeExclude:
 allowBuilds:
   electron: true # postinstall downloads the platform-specific Electron binary that apps/desktop runs against; without it there is no Electron runtime to launch.
   esbuild: true # postinstall downloads/selects the correct platform-specific esbuild native binary used by the build toolchain; without it esbuild has no binary to invoke.
+  fs-xattr: true # install script compiles the native addon appdmg uses to write the DMG's extended attributes; without it Electron Forge cannot make the macOS DMG of apps/desktop.
+  macos-alias: true # install script compiles the native addon appdmg uses to write the DMG's Applications alias; without it Electron Forge cannot make the macOS DMG of apps/desktop.
   nx: true # lerna's postinstall builds the Nx project graph and asserts native platform support for the workspace; skipping it leaves lerna's task graph uninitialized.
   unrs-resolver: true # postinstall (via napi-postinstall) downloads/selects the correct prebuilt native binary for the TypeScript resolver used by eslint; without it the resolver has no binary to load.
 
