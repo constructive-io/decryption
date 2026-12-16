@@ -41,3 +41,5 @@ allowBuilds:
 # Third-party escape hatches. A reason is required; `until` expires the waiver so
 # `check` makes you re-justify it instead of letting it live forever.
 exceptions: []
+  fs-xattr: "install script compiles the native addon appdmg uses to write the DMG's extended attributes; without it Electron Forge cannot make the macOS DMG of apps/desktop."
+  macos-alias: "install script compiles the native addon appdmg uses to write the DMG's Applications alias; without it Electron Forge cannot make the macOS DMG of apps/desktop."
