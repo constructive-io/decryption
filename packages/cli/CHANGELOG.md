@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.7.0](https://github.com/constructive-io/decryption/compare/@decryption/cli@0.6.4...@decryption/cli@0.7.0) (2026-12-16)
+
+### Features
+
+- **cli:** named vaults that each pick how they unlock, shared by key, with recovery shares ([#42](https://github.com/constructive-io/decryption/issues/42)) ([772afb8](https://github.com/constructive-io/decryption/commit/772afb89c9f2506378df90b824e5c9e7a3977986))
+- **cli:** remember the identity or vault passphrase in the OS credential store ([#41](https://github.com/constructive-io/decryption/issues/41)) ([50efe3d](https://github.com/constructive-io/decryption/commit/50efe3df66758668ca9a4cdbdf6b46dd2adce550))
+- **desktop:** several vaults, sharing by key, recovery shares, and one-time codes on logins ([#43](https://github.com/constructive-io/decryption/issues/43)) ([a8bce83](https://github.com/constructive-io/decryption/commit/a8bce830a234dce3e641efce564d1cb013d2d34e))
+
 ## [0.6.4](https://github.com/constructive-io/decryption/compare/@decryption/cli@0.6.3...@decryption/cli@0.6.4) (2026-11-27)
 
 ### Bug Fixes
