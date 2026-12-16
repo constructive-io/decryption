@@ -2,6 +2,7 @@ import { AccountManager } from '@decryption/accounts';
 import { decryptFromString, encryptToString } from '@decryption/core';
 import { decrypt as legacyDecrypt } from '@decryption/cosmology-compat';
 import { combineToString, splitToStrings } from '@decryption/shamir';
+import type { Vault } from '@decryption/vault';
 import { createWallet, deriveAccounts, WordCount } from '@decryption/wallet';
 import { BrowserWindow, ipcMain, shell } from 'electron';
 import { existsSync } from 'fs';
@@ -126,10 +127,16 @@ export const registerIpc = (service: VaultService): void => {
   handle(CHANNELS.identityCreate, () => service.createIdentity());
   handle(CHANNELS.identityAdopt, (passphrase: string) => service.adoptIdentity(assertString(passphrase)));
 
-  /** Refuses to delete or overwrite the only copy of a key another vault opens with. */
-  const assertNotHeld = async (itemId: string, field?: string): Promise<void> => {
+  /**
+   * The showing vault, once it is known that deleting `itemId` strands nothing. The check takes
+   * a moment, so it is made sure the same vault is still open and showing afterwards.
+   */
+  const vaultFreeOf = async (itemId: string, field?: string): Promise<Vault> => {
+    const vault = service.current();
     const reason = await service.heldSecret(itemId, field);
     if (reason) throw new Error(reason);
+    if (service.current() !== vault) throw new Error('the vault changed; try again');
+    return vault;
   };
 
   // ─── items ───
@@ -155,10 +162,7 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsTrash, async (id: string) => {
-    // the vault is picked before the check, so a switch in between cannot retarget the delete
-    const vault = service.current();
-    await assertNotHeld(assertString(id));
-    await vault.trashItem(id);
+    await (await vaultFreeOf(assertString(id))).trashItem(id);
     service.scheduleSave();
   });
   handle(CHANNELS.itemsRestore, async (id: string) => {
@@ -166,9 +170,7 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsDestroy, async (id: string) => {
-    const vault = service.current();
-    await assertNotHeld(assertString(id));
-    await vault.deleteItemForever(id);
+    await (await vaultFreeOf(assertString(id))).deleteItemForever(id);
     service.scheduleSave();
   });
   handle(CHANNELS.itemsSearch, (query: string) => service.current().searchItems(assertString(query)));
@@ -178,10 +180,8 @@ export const registerIpc = (service: VaultService): void => {
   handle(
     CHANNELS.fieldsSet,
     async (itemId: string, name: string, purpose: FieldPurpose, value: string, concealed?: boolean) => {
-      await assertNotHeld(assertString(itemId), assertString(name));
-      await service
-        .current()
-        .setField(assertString(itemId), assertString(name), purpose, assertString(value), concealed ?? true);
+      const vault = await vaultFreeOf(assertString(itemId), assertString(name));
+      await vault.setField(assertString(itemId), assertString(name), purpose, assertString(value), concealed ?? true);
       service.scheduleSave();
     }
   );
@@ -189,8 +189,8 @@ export const registerIpc = (service: VaultService): void => {
     service.current().revealField(assertString(itemId), assertString(name))
   );
   handle(CHANNELS.fieldsRemove, async (itemId: string, name: string) => {
-    await assertNotHeld(assertString(itemId), assertString(name));
-    await service.current().deleteField(assertString(itemId), assertString(name));
+    const vault = await vaultFreeOf(assertString(itemId), assertString(name));
+    await vault.deleteField(assertString(itemId), assertString(name));
     service.scheduleSave();
   });
 
