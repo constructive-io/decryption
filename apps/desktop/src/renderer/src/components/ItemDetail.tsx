@@ -480,7 +480,7 @@ export const ItemDetail = ({
                 href={url}
                 target="_blank"
                 rel="noreferrer"
-                className="text-sm text-primary underline"
+                className="text-sm text-foreground underline decoration-primary underline-offset-4"
               >
                 {url}
               </a>
