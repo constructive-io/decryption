@@ -25,7 +25,7 @@ import {
   VaultSlot,
   withSlot,
 } from '@decryption/vault';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'fs';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
 import { dirname } from 'path';
@@ -391,11 +391,13 @@ const restore = (argv: ParsedArgs): void => {
     }
     // the vault being replaced stays openable: its file and its lock are kept side by side
     renameSync(file, `${file}.replaced`);
+    rmSync(`${vaultLockFile(name)}.replaced`, { force: true });
     if (existsSync(vaultLockFile(name))) renameSync(vaultLockFile(name), `${vaultLockFile(name)}.replaced`);
   }
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, data, { mode: 0o600 });
   if (lock) writeLock(lock);
+  else if (name !== DEFAULT_VAULT) rmSync(vaultLockFile(name), { force: true });
   emit(newArgv, describe(name), () => `restored vault "${name}"\n${describeLine(describe(name))}`);
 };
 
