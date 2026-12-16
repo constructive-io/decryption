@@ -1,17 +1,22 @@
 import type { ItemKind } from '../../../shared/api';
 
-export const ITEM_KINDS: { value: ItemKind; label: string }[] = [
-  { value: 'login', label: 'Login' },
-  { value: 'note', label: 'Secure note' },
-  { value: 'card', label: 'Card' },
-  { value: 'identity', label: 'Identity' },
-  { value: 'wallet', label: 'Wallet' },
-  { value: 'totp', label: 'One-time code' },
-  { value: 'ssh_key', label: 'SSH key' },
-];
+const ITEM_LABELS: Record<ItemKind, string> = {
+  login: 'Login', note: 'Secure note', card: 'Card', identity: 'Identity',
+  wallet: 'Wallet', totp: 'One-time code', ssh_key: 'SSH key',
+  account: 'Constructive connection', api_key: 'API key', passkey: 'Passkey'
+};
+
+export const ITEM_TYPES = (Object.keys(ITEM_LABELS) as ItemKind[]).map((value) => ({
+  value, label: ITEM_LABELS[value]
+}));
+
+// Connections and passkeys are provisioned by their own flows, not the item form.
+export const ITEM_KINDS = ITEM_TYPES.filter(({ value }) =>
+  !['account', 'api_key', 'passkey'].includes(value)
+);
 
 export const itemLabel = (kind: ItemKind): string =>
-  ITEM_KINDS.find((entry) => entry.value === kind)?.label ?? kind;
+  ITEM_LABELS[kind];
 
 export const fieldLabel = (name: string): string => {
   const label = name === 'seed' ? 'Setup key' : name.replace(/_/g, ' ');

@@ -14,7 +14,7 @@ import { dcrypt } from '../lib/ipc';
  */
 export const UnlockScreen = ({
   onUnlocked,
-  onWorkingChange,
+  onWorkingChange
 }: {
   onUnlocked: () => void;
   /** Lets the doors animate their mark while we are busy. */
@@ -72,9 +72,7 @@ export const UnlockScreen = ({
         setRestored(true);
       }
     } catch {
-      setError(
-        'Could not open this backup. Choose an encrypted dcrypt personal-vault backup.'
-      );
+      setError('Could not open this backup. Choose an encrypted dcrypt personal-vault backup.');
     } finally {
       setRestoring(false);
     }
@@ -128,9 +126,7 @@ export const UnlockScreen = ({
   return (
     <form className="flex w-80 flex-col gap-3" onSubmit={submit}>
       <div className="text-center">
-        <p className="font-medium">
-          {creating ? 'Create your vault' : 'Unlock dcrypt'}
-        </p>
+        <p className="font-medium">{creating ? 'Create your vault' : 'Unlock dcrypt'}</p>
         <p className="text-sm text-muted-foreground">
           {creating
             ? 'Pick a master password. It never leaves this device and cannot be recovered.'
@@ -139,8 +135,8 @@ export const UnlockScreen = ({
       </div>
       {creating && (
         <p className="text-center text-sm text-muted-foreground">
-          Start with a personal vault for passwords and one-time codes. Add more
-          vaults whenever you need them.
+          Start with a personal vault for passwords and one-time codes. Add more vaults whenever you
+          need them.
         </p>
       )}
       {restored && (
@@ -178,16 +174,11 @@ export const UnlockScreen = ({
       )}
       {error && (
         <Alert variant="destructive">
-          <AlertTitle>
-            {creating ? 'Cannot create vault' : 'Cannot unlock'}
-          </AlertTitle>
+          <AlertTitle>{creating ? 'Cannot create vault' : 'Cannot unlock'}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Button
-        type="submit"
-        disabled={!passphrase || exists === null || restoring}
-      >
+      <Button type="submit" disabled={!passphrase || exists === null || restoring}>
         {creating ? 'Create vault' : 'Unlock'}
       </Button>
       {creating && (
@@ -201,15 +192,9 @@ export const UnlockScreen = ({
         </Button>
       )}
       {unlockKey?.enrolled && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => void useRemembered()}
-        >
+        <Button type="button" variant="outline" onClick={() => void useRemembered()}>
           <Fingerprint className="size-4" />
-          {unlockKey.biometric
-            ? 'Unlock with Touch ID'
-            : `Unlock with ${unlockKey.store}`}
+          {unlockKey.biometric ? 'Unlock with Touch ID' : `Unlock with ${unlockKey.store}`}
         </Button>
       )}
     </form>

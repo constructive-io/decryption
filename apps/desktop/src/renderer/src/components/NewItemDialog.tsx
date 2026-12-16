@@ -6,7 +6,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogPanel,
-  DialogTitle,
+  DialogTitle
 } from '@constructive-io/ui/dialog';
 import { Input } from '@constructive-io/ui/input';
 import { Label } from '@constructive-io/ui/label';
@@ -15,7 +15,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
+  SelectValue
 } from '@constructive-io/ui/select';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -29,7 +29,7 @@ import { PasswordGenerator } from './PasswordGenerator';
 export const NewItemDialog = ({
   open,
   onOpenChange,
-  onCreated,
+  onCreated
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -61,16 +61,8 @@ export const NewItemDialog = ({
       if (kind === 'login' && seed.trim()) parseTotpInput(seed);
       const item = await dcrypt.items.create(kind, title.trim());
       if (kind === 'login') {
-        if (username)
-          await dcrypt.fields.set(
-            item.id,
-            'username',
-            'username',
-            username,
-            false
-          );
-        if (password)
-          await dcrypt.fields.set(item.id, 'password', 'password', password);
+        if (username) await dcrypt.fields.set(item.id, 'username', 'username', username, false);
+        if (password) await dcrypt.fields.set(item.id, 'password', 'password', password);
         if (url) await dcrypt.organize.addUrl(item.id, url);
         if (seed.trim()) await dcrypt.totp.attach(item.id, seed);
       } else if (kind === 'totp') {
@@ -102,8 +94,7 @@ export const NewItemDialog = ({
         <DialogHeader>
           <DialogTitle>New item</DialogTitle>
           <DialogDescription>
-            Save a login with its password and optional one-time code, or choose
-            another item type.
+            Save a login with its password and optional one-time code, or choose another item type.
           </DialogDescription>
         </DialogHeader>
         {kind === 'login' && (
@@ -115,14 +106,9 @@ export const NewItemDialog = ({
           <div className="flex gap-3">
             <div className="flex w-44 flex-col gap-1.5">
               <Label>Type</Label>
-              <Select
-                value={kind}
-                onValueChange={(v) => setKind(v as ItemKind)}
-              >
+              <Select value={kind} onValueChange={(v) => setKind(v as ItemKind)}>
                 <SelectTrigger>
-                  <SelectValue>
-                    {ITEM_KINDS.find((k) => k.value === kind)?.label}
-                  </SelectValue>
+                  <SelectValue>{ITEM_KINDS.find((k) => k.value === kind)?.label}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {ITEM_KINDS.map((k) => (
@@ -202,20 +188,12 @@ export const NewItemDialog = ({
           {kind !== 'login' && kind !== 'totp' && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-note">Secret value</Label>
-              <Input
-                id="new-note"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
+              <Input id="new-note" value={note} onChange={(e) => setNote(e.target.value)} />
             </div>
           )}
         </DialogPanel>
         <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={busy}
-          >
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             Cancel
           </Button>
           <Button onClick={create} disabled={busy || !title.trim()}>

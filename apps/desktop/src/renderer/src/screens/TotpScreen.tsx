@@ -5,7 +5,7 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
+  CardTitle
 } from '@constructive-io/ui/card';
 import {
   Dialog,
@@ -14,7 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogPanel,
-  DialogTitle,
+  DialogTitle
 } from '@constructive-io/ui/dialog';
 import { Input } from '@constructive-io/ui/input';
 import { Label } from '@constructive-io/ui/label';
@@ -31,7 +31,7 @@ import { copyWithTimeout, dcrypt } from '../lib/ipc';
 
 export const TotpScreen = ({
   onOpenItem,
-  onViewLogins,
+  onViewLogins
 }: {
   onOpenItem: (item: VaultItem) => void;
   onViewLogins: () => void;
@@ -88,7 +88,7 @@ export const TotpScreen = ({
           secret: secret.toUpperCase().replace(/\s+/g, ''),
           digits: Number(digits),
           period: Number(period),
-          algorithm: 'SHA1',
+          algorithm: 'SHA1'
         })
       );
       toast.success(`Added "${name.trim()}"`);
@@ -116,9 +116,7 @@ export const TotpScreen = ({
           await dcrypt.totp.importUri(entry.uri);
           imported += 1;
         } catch (err) {
-          failures.push(
-            `${entry.name}: ${err instanceof Error ? err.message : String(err)}`
-          );
+          failures.push(`${entry.name}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       if (imported) {
@@ -128,9 +126,7 @@ export const TotpScreen = ({
         );
         setShowImport(false);
       } else if (!parsed.length) {
-        toast.info(
-          'This file contains no one-time codes. Nothing was imported.'
-        );
+        toast.info('This file contains no one-time codes. Nothing was imported.');
       }
       for (const failure of failures) toast.error(failure);
       await refresh();
@@ -164,11 +160,7 @@ export const TotpScreen = ({
               if (file) void importJsonFile(file);
             }}
           />
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => setShowImport(true)}
-          >
+          <Button variant="outline" disabled={busy} onClick={() => setShowImport(true)}>
             <FileUp className="size-4" /> Import authenticator codes
           </Button>
           <Button onClick={() => setShowAdd(true)}>
@@ -183,8 +175,8 @@ export const TotpScreen = ({
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 p-4 text-sm"
         >
           <p>
-            {importedCount} one-time code{importedCount === 1 ? '' : 's'}{' '}
-            imported. No passwords were imported.
+            {importedCount} one-time code{importedCount === 1 ? '' : 's'} imported. No passwords
+            were imported.
           </p>
           <Button variant="outline" size="sm" onClick={onViewLogins}>
             Go to passwords <ArrowRight className="size-4" />
@@ -200,10 +192,7 @@ export const TotpScreen = ({
           <Card key={entry.item.id}>
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base">
-                <BrandGlyph
-                  name={entry.item.title}
-                  icon={icons[entry.item.title]}
-                />
+                <BrandGlyph name={entry.item.title} icon={icons[entry.item.title]} />
                 {entry.item.title}
               </CardTitle>
               <CardDescription className="flex flex-wrap items-center gap-2">
@@ -250,8 +239,8 @@ export const TotpScreen = ({
         {!entries.length && (
           <Card className="border-dashed">
             <CardContent className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-              Add a code or import authenticator codes. Saved passwords are in
-              Passwords &amp; logins.
+              Add a code or import authenticator codes. Saved passwords are in Passwords &amp;
+              logins.
             </CardContent>
           </Card>
         )}
@@ -310,17 +299,10 @@ export const TotpScreen = ({
             </div>
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setShowAdd(false)}
-              disabled={busy}
-            >
+            <Button variant="outline" onClick={() => setShowAdd(false)} disabled={busy}>
               Cancel
             </Button>
-            <Button
-              onClick={addCode}
-              disabled={busy || !name.trim() || !secret.trim()}
-            >
+            <Button onClick={addCode} disabled={busy || !name.trim() || !secret.trim()}>
               {busy ? 'Adding…' : 'Add'}
             </Button>
           </DialogFooter>
@@ -332,27 +314,20 @@ export const TotpScreen = ({
           <DialogHeader>
             <DialogTitle>Import authenticator codes</DialogTitle>
             <DialogDescription>
-              Imports one-time codes only, not passwords. For an encrypted
-              dcrypt vault, use Vaults &amp; sharing.
+              Imports one-time codes only, not passwords. For an encrypted dcrypt vault, use Vaults
+              &amp; sharing.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
             <p className="text-sm text-muted-foreground">
-              Choose a JSON array of entries with a name and secret (setup key),
-              or an otpauth link. Password-manager exports are not supported
-              here.
+              Choose a JSON array of entries with a name and secret (setup key), or an otpauth link.
+              Password-manager exports are not supported here.
             </p>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => fileInput.current?.click()}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>
               <FileUp className="size-4" />
               {busy ? 'Importing…' : 'Choose authenticator JSON file'}
             </Button>
-            <Label htmlFor="otpauth-uri">
-              Or paste a single setup link (otpauth://)
-            </Label>
+            <Label htmlFor="otpauth-uri">Or paste a single setup link (otpauth://)</Label>
             <Input
               id="otpauth-uri"
               value={uri}
@@ -362,11 +337,7 @@ export const TotpScreen = ({
             />
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setShowImport(false)}
-              disabled={busy}
-            >
+            <Button variant="outline" onClick={() => setShowImport(false)} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={importUri} disabled={busy || !uri.trim()}>

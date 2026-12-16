@@ -9,7 +9,7 @@ const field = (name: string, concealed: boolean): VaultFieldMeta => ({
   name,
   concealed,
   purpose: 'text',
-  updatedAt: '',
+  updatedAt: ''
 });
 
 describe('saved field visibility', () => {
@@ -26,13 +26,13 @@ describe('saved field visibility', () => {
   it('reloads saved values after edits and preserves intentional empty values', async () => {
     const fields = [field('username', false)];
     expect(await loadVisibleFields(fields, async () => 'before')).toEqual({
-      username: 'before',
+      username: 'before'
     });
     expect(await loadVisibleFields(fields, async () => 'after')).toEqual({
-      username: 'after',
+      username: 'after'
     });
     expect(await loadVisibleFields(fields, async () => '')).toEqual({
-      username: '',
+      username: ''
     });
   });
 });

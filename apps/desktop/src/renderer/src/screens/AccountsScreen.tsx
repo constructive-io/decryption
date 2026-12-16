@@ -4,7 +4,7 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
+  CardTitle
 } from '@constructive-io/ui/card';
 import {
   Dialog,
@@ -13,7 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogPanel,
-  DialogTitle,
+  DialogTitle
 } from '@constructive-io/ui/dialog';
 import { Input } from '@constructive-io/ui/input';
 import { Label } from '@constructive-io/ui/label';
@@ -22,7 +22,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
+  SelectValue
 } from '@constructive-io/ui/select';
 import { Separator } from '@constructive-io/ui/separator';
 import {
@@ -35,7 +35,7 @@ import {
   ShieldUser,
   Timer,
   Trash2,
-  UserPlus,
+  UserPlus
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -45,15 +45,10 @@ import type {
   ApiKeyRecord,
   PrincipalRecord,
   StepUpProof,
-  TotpEntry,
+  TotpEntry
 } from '../../../shared/api';
 import { knownOrgIds, principalReach } from '../../../shared/principal';
-import {
-  StepUpKind,
-  stepUpKind,
-  stepUpPrompt,
-  stepUpProof,
-} from '../../../shared/step-up';
+import { StepUpKind, stepUpKind, stepUpPrompt, stepUpProof } from '../../../shared/step-up';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
 
 const message = (error: unknown): string =>
@@ -89,21 +84,16 @@ export const AccountsScreen = () => {
   const [keyFor, setKeyFor] = useState<AccountRecord | null>(null);
   const [keyName, setKeyName] = useState('');
   const [keyDays, setKeyDays] = useState('');
-  const [keyPrincipal, setKeyPrincipal] = useState<PrincipalRecord | null>(
-    null
-  );
+  const [keyPrincipal, setKeyPrincipal] = useState<PrincipalRecord | null>(null);
   const [keyDatabase, setKeyDatabase] = useState('');
 
   const [tagFor, setTagFor] = useState<ApiKeyRecord | null>(null);
   const [tagValue, setTagValue] = useState('');
 
-  const [principals, setPrincipals] = useState<
-    Record<string, PrincipalRecord[]>
-  >({});
+  const [principals, setPrincipals] = useState<Record<string, PrincipalRecord[]>>({});
   const [principalFor, setPrincipalFor] = useState<AccountRecord | null>(null);
   const [principalName, setPrincipalName] = useState('');
-  const [principalScope, setPrincipalScope] =
-    useState<PrincipalScope>('personal');
+  const [principalScope, setPrincipalScope] = useState<PrincipalScope>('personal');
   const [principalOrgChoice, setPrincipalOrgChoice] = useState('');
   const [principalOrg, setPrincipalOrg] = useState('');
   const [principalReadOnly, setPrincipalReadOnly] = useState(true);
@@ -120,7 +110,7 @@ export const AccountsScreen = () => {
       const [nextAccounts, nextKeys, nextCodes] = await Promise.all([
         dcrypt.accounts.list(),
         dcrypt.accounts.keys(),
-        dcrypt.totp.list(),
+        dcrypt.totp.list()
       ]);
       setAccounts(nextAccounts);
       setKeys(nextKeys);
@@ -131,10 +121,7 @@ export const AccountsScreen = () => {
       const fetched = await Promise.all(
         signedIn.map(async (account) => {
           try {
-            return [
-              account.itemId,
-              await dcrypt.accounts.principals(account.itemId),
-            ] as const;
+            return [account.itemId, await dcrypt.accounts.principals(account.itemId)] as const;
           } catch {
             return [account.itemId, []] as const;
           }
@@ -186,13 +173,11 @@ export const AccountsScreen = () => {
       const account = await dcrypt.accounts[mode]({
         endpoint: endpoint.trim(),
         email: email.trim(),
-        password,
+        password
       });
       setPassword('');
       setShowAuth(null);
-      return mode === 'signUp'
-        ? `Created ${account.email}`
-        : `Signed in as ${account.email}`;
+      return mode === 'signUp' ? `Created ${account.email}` : `Signed in as ${account.email}`;
     });
   };
 
@@ -209,14 +194,10 @@ export const AccountsScreen = () => {
       expiresDays: days,
       principalId: keyPrincipal?.principalId,
       orgId: keyPrincipal?.entityIds[0],
-      databaseId: keyDatabase.trim() || undefined,
+      databaseId: keyDatabase.trim() || undefined
     };
     await run(async (proof) => {
-      const key = await dcrypt.accounts.createKey(
-        account.itemId,
-        request,
-        proof
-      );
+      const key = await dcrypt.accounts.createKey(account.itemId, request, proof);
       setKeyName('');
       setKeyDays('');
       setKeyPrincipal(null);
@@ -230,12 +211,11 @@ export const AccountsScreen = () => {
 
   const orgOptions = principalFor
     ? knownOrgIds(
-        principals[principalFor.itemId] ?? [],
-        keys.filter((key) => key.accountItemId === principalFor.itemId)
-      )
+      principals[principalFor.itemId] ?? [],
+      keys.filter((key) => key.accountItemId === principalFor.itemId)
+    )
     : [];
-  const chosenOrgId =
-    principalOrgChoice === OTHER_ORG ? principalOrg.trim() : principalOrgChoice;
+  const chosenOrgId = principalOrgChoice === OTHER_ORG ? principalOrg.trim() : principalOrgChoice;
 
   const createPrincipal = async (): Promise<void> => {
     const account = principalFor;
@@ -245,7 +225,7 @@ export const AccountsScreen = () => {
       // a personal principal carries no org at all, rather than an empty one
       ...(principalScope === 'organization' ? { orgId: chosenOrgId } : {}),
       isReadOnly: principalReadOnly,
-      bypassStepUp: principalBypass,
+      bypassStepUp: principalBypass
     };
     await run(async (proof) => {
       await dcrypt.accounts.createPrincipal(account.itemId, request, proof);
@@ -273,17 +253,12 @@ export const AccountsScreen = () => {
         <div>
           <h2 className="text-xl font-semibold">Constructive connections</h2>
           <p className="text-sm text-muted-foreground">
-            Sessions and API keys are held in this vault, encrypted like
-            everything else. Signing in is the only thing dcrypt sends over the
-            network.
+            Sessions and API keys are held in this vault, encrypted like everything else. Signing in
+            is the only thing dcrypt sends over the network.
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => setShowAuth('signUp')}
-          >
+          <Button variant="outline" disabled={busy} onClick={() => setShowAuth('signUp')}>
             <UserPlus className="size-4" /> Sign up
           </Button>
           <Button disabled={busy} onClick={() => setShowAuth('signIn')}>
@@ -295,21 +270,18 @@ export const AccountsScreen = () => {
       {!accounts.length && (
         <Card className="border-dashed">
           <CardContent className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-            <LogIn className="mr-1 size-4" /> Sign in to a Constructive endpoint
-            to manage its API keys here
+            <LogIn className="mr-1 size-4" /> Sign in to a Constructive endpoint to manage its API
+            keys here
           </CardContent>
         </Card>
       )}
 
       {accounts.map((account) => {
-        const accountKeys = keys.filter(
-          (key) => key.accountItemId === account.itemId
-        );
+        const accountKeys = keys.filter((key) => key.accountItemId === account.itemId);
         const accountPrincipals = principals[account.itemId] ?? [];
         const mintedAs = (key: ApiKeyRecord): string =>
-          accountPrincipals.find(
-            (principal) => principal.principalId === key.principalId
-          )?.name ?? 'a principal';
+          accountPrincipals.find((principal) => principal.principalId === key.principalId)?.name ??
+          'a principal';
         return (
           <Card key={account.itemId}>
             <CardHeader className="pb-3">
@@ -319,9 +291,7 @@ export const AccountsScreen = () => {
                   {account.signedIn ? 'signed in' : 'signed out'}
                 </span>
               </CardTitle>
-              <CardDescription className="font-mono text-xs">
-                {account.endpoint}
-              </CardDescription>
+              <CardDescription className="font-mono text-xs">{account.endpoint}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex gap-2">
@@ -374,9 +344,9 @@ export const AccountsScreen = () => {
                   onClick={() =>
                     account.totpItemId
                       ? run(async () => {
-                          await dcrypt.accounts.unlinkTotp(account.itemId);
-                          return 'Code unlinked';
-                        })
+                        await dcrypt.accounts.unlinkTotp(account.itemId);
+                        return 'Code unlinked';
+                      })
                       : setLinkFor(account)
                   }
                 >
@@ -388,18 +358,15 @@ export const AccountsScreen = () => {
               {account.totpItemId && (
                 <p className="text-xs text-muted-foreground">
                   MFA challenges are answered with{' '}
-                  {codes.find((entry) => entry.item.id === account.totpItemId)
-                    ?.item.title ?? 'a code in this vault'}
+                  {codes.find((entry) => entry.item.id === account.totpItemId)?.item.title ??
+                    'a code in this vault'}
                   , so you are not asked for one.
                 </p>
               )}
 
               {accountPrincipals.length > 0 && <Separator />}
               {accountPrincipals.map((principal) => (
-                <div
-                  key={principal.principalId}
-                  className="flex items-start gap-2 text-sm"
-                >
+                <div key={principal.principalId} className="flex items-start gap-2 text-sm">
                   <ShieldUser className="mt-0.5 size-4 text-muted-foreground" />
                   <div className="flex flex-col">
                     <span className="font-medium">{principal.name}</span>
@@ -431,19 +398,12 @@ export const AccountsScreen = () => {
 
               {accountKeys.length > 0 && <Separator />}
               {accountKeys.map((key) => (
-                <div
-                  key={key.itemId}
-                  className="flex items-center gap-2 text-sm"
-                >
+                <div key={key.itemId} className="flex items-center gap-2 text-sm">
                   <KeyRound className="size-4 text-muted-foreground" />
                   <span className="font-medium">{key.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {expiry(key.expiresAt)}
-                  </span>
+                  <span className="text-xs text-muted-foreground">{expiry(key.expiresAt)}</span>
                   {key.principalId && (
-                    <span className="text-xs text-muted-foreground">
-                      as {mintedAs(key)}
-                    </span>
+                    <span className="text-xs text-muted-foreground">as {mintedAs(key)}</span>
                   )}
                   {key.databaseId && (
                     <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -493,19 +453,13 @@ export const AccountsScreen = () => {
         );
       })}
 
-      <Dialog
-        open={showAuth !== null}
-        onOpenChange={(open) => !open && setShowAuth(null)}
-      >
+      <Dialog open={showAuth !== null} onOpenChange={(open) => !open && setShowAuth(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>
-              {showAuth === 'signUp' ? 'Create an account' : 'Sign in'}
-            </DialogTitle>
+            <DialogTitle>{showAuth === 'signUp' ? 'Create an account' : 'Sign in'}</DialogTitle>
             <DialogDescription>
-              dcrypt contacts the endpoint you name and stores the session in
-              this vault. Your account password is used for this request and not
-              kept.
+              dcrypt contacts the endpoint you name and stores the session in this vault. Your
+              account password is used for this request and not kept.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
@@ -519,8 +473,8 @@ export const AccountsScreen = () => {
                 className="font-mono"
               />
               <p className="text-xs text-muted-foreground">
-                Use the sign-in endpoint provided by your administrator. A bare
-                host gets <code>/graphql</code> appended.
+                Use the sign-in endpoint provided by your administrator. A bare host gets{' '}
+                <code>/graphql</code> appended.
               </p>
             </div>
             <div className="flex flex-col gap-1.5">
@@ -544,37 +498,26 @@ export const AccountsScreen = () => {
             </div>
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setShowAuth(null)}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => setShowAuth(null)}>
               Cancel
             </Button>
             <Button
               disabled={busy || !endpoint.trim() || !email.trim() || !password}
               onClick={authenticate}
             >
-              {busy
-                ? 'Working…'
-                : showAuth === 'signUp'
-                  ? 'Create account'
-                  : 'Sign in'}
+              {busy ? 'Working…' : showAuth === 'signUp' ? 'Create account' : 'Sign in'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={keyFor !== null}
-        onOpenChange={(open) => !open && setKeyFor(null)}
-      >
+      <Dialog open={keyFor !== null} onOpenChange={(open) => !open && setKeyFor(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New API key</DialogTitle>
             <DialogDescription>
-              The server shows a key's secret once. dcrypt writes it straight
-              into the vault, so you can copy it whenever you need it.
+              The server shows a key's secret once. dcrypt writes it straight into the vault, so you
+              can copy it whenever you need it.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
@@ -616,9 +559,7 @@ export const AccountsScreen = () => {
                       type="button"
                       size="sm"
                       variant={
-                        keyPrincipal?.principalId === principal.principalId
-                          ? 'default'
-                          : 'outline'
+                        keyPrincipal?.principalId === principal.principalId ? 'default' : 'outline'
                       }
                       onClick={() => setKeyPrincipal(principal)}
                     >
@@ -627,8 +568,8 @@ export const AccountsScreen = () => {
                   ))}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  A key minted as a principal carries that principal&apos;s
-                  scope, not a copy of your own access.
+                  A key minted as a principal carries that principal&apos;s scope, not a copy of
+                  your own access.
                 </p>
               </div>
             )}
@@ -642,17 +583,13 @@ export const AccountsScreen = () => {
                 className="font-mono"
               />
               <p className="text-xs text-muted-foreground">
-                Tag the key as that database&apos;s data-plane token, and dcrypt
-                will serve it to a harness asking for one.
+                Tag the key as that database&apos;s data-plane token, and dcrypt will serve it to a
+                harness asking for one.
               </p>
             </div>
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setKeyFor(null)}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => setKeyFor(null)}>
               Cancel
             </Button>
             <Button disabled={busy || !keyName.trim()} onClick={createKey}>
@@ -662,17 +599,13 @@ export const AccountsScreen = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={tagFor !== null}
-        onOpenChange={(open) => !open && setTagFor(null)}
-      >
+      <Dialog open={tagFor !== null} onOpenChange={(open) => !open && setTagFor(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Which database is this key for?</DialogTitle>
             <DialogDescription>
-              dcrypt serves a tagged key to a harness asking for that
-              database&apos;s data token. Only one key may claim a database —
-              with two, it refuses rather than picks.
+              dcrypt serves a tagged key to a harness asking for that database&apos;s data token.
+              Only one key may claim a database — with two, it refuses rather than picks.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-1.5">
@@ -686,11 +619,7 @@ export const AccountsScreen = () => {
             />
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setTagFor(null)}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => setTagFor(null)}>
               Cancel
             </Button>
             <Button
@@ -699,10 +628,7 @@ export const AccountsScreen = () => {
                 const key = tagFor;
                 if (!key) return;
                 void run(async () => {
-                  await dcrypt.accounts.assignKeyToDatabase(
-                    key.itemId,
-                    tagValue.trim()
-                  );
+                  await dcrypt.accounts.assignKeyToDatabase(key.itemId, tagValue.trim());
                   setTagFor(null);
                   return `"${key.name}" now answers for ${tagValue.trim()}`;
                 });
@@ -714,17 +640,13 @@ export const AccountsScreen = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={principalFor !== null}
-        onOpenChange={(open) => !open && setPrincipalFor(null)}
-      >
+      <Dialog open={principalFor !== null} onOpenChange={(open) => !open && setPrincipalFor(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New principal</DialogTitle>
             <DialogDescription>
-              A principal is a scoped sub-identity for keys and agents. It is
-              owned by this account and can only ever narrow it — never reach
-              further than you do.
+              A principal is a scoped sub-identity for keys and agents. It is owned by this account
+              and can only ever narrow it — never reach further than you do.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
@@ -741,9 +663,7 @@ export const AccountsScreen = () => {
               <Label htmlFor="principal-scope">Scope</Label>
               <Select
                 value={principalScope}
-                onValueChange={(value) =>
-                  setPrincipalScope(value as PrincipalScope)
-                }
+                onValueChange={(value) => setPrincipalScope(value as PrincipalScope)}
               >
                 <SelectTrigger id="principal-scope">
                   <SelectValue />
@@ -762,26 +682,17 @@ export const AccountsScreen = () => {
             {principalScope === 'organization' && (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="principal-org">Organization</Label>
-                <Select
-                  value={principalOrgChoice}
-                  onValueChange={setPrincipalOrgChoice}
-                >
+                <Select value={principalOrgChoice} onValueChange={setPrincipalOrgChoice}>
                   <SelectTrigger id="principal-org">
                     <SelectValue placeholder="Choose an organization" />
                   </SelectTrigger>
                   <SelectContent>
                     {orgOptions.map((orgId) => (
-                      <SelectItem
-                        key={orgId}
-                        value={orgId}
-                        className="font-mono"
-                      >
+                      <SelectItem key={orgId} value={orgId} className="font-mono">
                         {orgId}
                       </SelectItem>
                     ))}
-                    <SelectItem value={OTHER_ORG}>
-                      Another organization…
-                    </SelectItem>
+                    <SelectItem value={OTHER_ORG}>Another organization…</SelectItem>
                   </SelectContent>
                 </Select>
                 {principalOrgChoice === OTHER_ORG && (
@@ -818,24 +729,17 @@ export const AccountsScreen = () => {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              Skipping step-up is what lets an unattended job use its key
-              without a one-time code, so pair it with read-only unless the job
-              needs to write.
+              Skipping step-up is what lets an unattended job use its key without a one-time code,
+              so pair it with read-only unless the job needs to write.
             </p>
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setPrincipalFor(null)}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => setPrincipalFor(null)}>
               Cancel
             </Button>
             <Button
               disabled={
-                busy ||
-                !principalName.trim() ||
-                (principalScope === 'organization' && !chosenOrgId)
+                busy || !principalName.trim() || (principalScope === 'organization' && !chosenOrgId)
               }
               onClick={createPrincipal}
             >
@@ -845,17 +749,13 @@ export const AccountsScreen = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={linkFor !== null}
-        onOpenChange={(open) => !open && setLinkFor(null)}
-      >
+      <Dialog open={linkFor !== null} onOpenChange={(open) => !open && setLinkFor(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Link a one-time code</DialogTitle>
             <DialogDescription>
-              When the server asks this account for MFA, dcrypt answers with the
-              code you pick here. Only the item is remembered — the seed stays
-              where it is.
+              When the server asks this account for MFA, dcrypt answers with the code you pick here.
+              Only the item is remembered — the seed stays where it is.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-2">
@@ -875,10 +775,7 @@ export const AccountsScreen = () => {
                   if (!account) return;
                   setLinkFor(null);
                   void run(async () => {
-                    await dcrypt.accounts.linkTotp(
-                      account.itemId,
-                      entry.item.id
-                    );
+                    await dcrypt.accounts.linkTotp(account.itemId, entry.item.id);
                     return `${entry.item.title} will answer MFA for ${account.email}`;
                   });
                 }}
@@ -889,35 +786,24 @@ export const AccountsScreen = () => {
             ))}
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setLinkFor(null)}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => setLinkFor(null)}>
               Cancel
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={held !== null}
-        onOpenChange={(open) => !open && setHeld(null)}
-      >
+      <Dialog open={held !== null} onOpenChange={(open) => !open && setHeld(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>
-              {held ? stepUpPrompt(held.kind).title : ''}
-            </DialogTitle>
+            <DialogTitle>{held ? stepUpPrompt(held.kind).title : ''}</DialogTitle>
             <DialogDescription>
-              {held ? stepUpPrompt(held.kind).hint : ''} Your request is waiting
-              and will be sent again as soon as this is accepted.
+              {held ? stepUpPrompt(held.kind).hint : ''} Your request is waiting and will be sent
+              again as soon as this is accepted.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-1.5">
-            <Label htmlFor="step-up-value">
-              {held ? stepUpPrompt(held.kind).label : ''}
-            </Label>
+            <Label htmlFor="step-up-value">{held ? stepUpPrompt(held.kind).label : ''}</Label>
             <Input
               id="step-up-value"
               type={held?.kind === 'mfa' ? 'text' : 'password'}
@@ -933,18 +819,12 @@ export const AccountsScreen = () => {
             />
           </DialogPanel>
           <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setHeld(null)}
-            >
+            <Button variant="outline" disabled={busy} onClick={() => setHeld(null)}>
               Cancel
             </Button>
             <Button
               disabled={busy || !held || !proofValue}
-              onClick={() =>
-                held && run(held.work, stepUpProof(held.kind, proofValue))
-              }
+              onClick={() => held && run(held.work, stepUpProof(held.kind, proofValue))}
             >
               {busy ? 'Verifying…' : 'Confirm and continue'}
             </Button>

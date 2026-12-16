@@ -11,7 +11,7 @@ import {
   Timer,
   UserRound,
   Vault,
-  Wrench,
+  Wrench
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -28,8 +28,7 @@ import { UnlockScreen } from './screens/UnlockScreen';
 import { VaultScreen } from './screens/VaultScreen';
 import { VaultsScreen } from './screens/VaultsScreen';
 
-type Tab =
-  'logins' | 'vault' | 'codes' | 'accounts' | 'vaults' | 'tools' | 'settings';
+type Tab = 'logins' | 'vault' | 'codes' | 'accounts' | 'vaults' | 'tools' | 'settings';
 
 /** `opening`/`closing` are the door transitions; the vault is mounted for all but `locked`. */
 type Phase = 'locked' | 'opening' | 'unlocked' | 'closing';
@@ -38,7 +37,7 @@ const NAV: { id: Tab; label: string; icon: typeof KeyRound }[] = [
   { id: 'logins', label: 'Passwords & logins', icon: KeyRound },
   { id: 'codes', label: 'One-time codes', icon: Timer },
   { id: 'vault', label: 'All items', icon: Layers },
-  { id: 'vaults', label: 'Vaults & sharing', icon: Vault },
+  { id: 'vaults', label: 'Vaults & sharing', icon: Vault }
 ];
 
 const AppContent = () => {
@@ -76,16 +75,12 @@ const AppContent = () => {
   // the main process locks on its own for menu actions and after a restore
   useEffect(
     () =>
-      dcrypt.onLocked(() =>
-        setPhase((current) => (current === 'unlocked' ? 'closing' : current))
-      ),
+      dcrypt.onLocked(() => setPhase((current) => (current === 'unlocked' ? 'closing' : current))),
     []
   );
 
   useEffect(() => {
-    void dcrypt.vault
-      .status()
-      .then((s) => setPhase(s.unlocked ? 'unlocked' : 'locked'));
+    void dcrypt.vault.status().then((s) => setPhase(s.unlocked ? 'unlocked' : 'locked'));
   }, []);
 
   // close the doors and lock at the same time: the flush behind `vault.lock()`
@@ -96,11 +91,7 @@ const AppContent = () => {
   }, []);
 
   const doorState: DoorState =
-    phase === 'opening'
-      ? 'opening'
-      : phase === 'closing'
-        ? 'closing'
-        : 'closed';
+    phase === 'opening' ? 'opening' : phase === 'closing' ? 'closing' : 'closed';
   const settled = useCallback(() => {
     setWorking(false);
     setPhase((current) => (current === 'opening' ? 'unlocked' : 'locked'));
@@ -109,9 +100,7 @@ const AppContent = () => {
   return (
     <div className="relative h-screen overflow-hidden">
       {phase !== 'locked' && (
-        <div
-          className={`flex h-full ${phase === 'opening' ? 'dcrypt-vault-settle' : ''}`}
-        >
+        <div className={`flex h-full ${phase === 'opening' ? 'dcrypt-vault-settle' : ''}`}>
           <aside className="flex w-56 shrink-0 flex-col overflow-y-auto border-r bg-muted/40 p-3">
             <div className="mb-4 flex items-center gap-2 px-2 pt-1">
               <ShieldCheck className="size-5 text-primary" />
@@ -141,9 +130,9 @@ const AppContent = () => {
                     {
                       id: 'accounts',
                       label: 'Constructive connections',
-                      icon: UserRound,
+                      icon: UserRound
                     },
-                    { id: 'tools', label: 'Crypto tools', icon: Wrench },
+                    { id: 'tools', label: 'Crypto tools', icon: Wrench }
                   ] as const
                 ).map(({ id, label, icon: Icon }) => (
                   <Button
@@ -162,13 +151,8 @@ const AppContent = () => {
             {vaults.length > 1 && (
               <>
                 <Separator className="my-3" />
-                <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">
-                  Showing
-                </p>
-                <nav
-                  aria-label="Choose vault"
-                  className="flex flex-col gap-1 overflow-y-auto"
-                >
+                <p className="px-2 pb-1 text-xs font-medium text-muted-foreground">Showing</p>
+                <nav aria-label="Choose vault" className="flex flex-col gap-1 overflow-y-auto">
                   {vaults.map((vault) => (
                     <Button
                       key={vault.name}
@@ -200,11 +184,7 @@ const AppContent = () => {
                 <Settings className="size-4" />
                 Settings
               </Button>
-              <Button
-                variant="outline"
-                className="w-full justify-start gap-2"
-                onClick={lock}
-              >
+              <Button variant="outline" className="w-full justify-start gap-2" onClick={lock}>
                 <Lock className="size-4" />
                 Lock dcrypt
               </Button>
@@ -238,9 +218,7 @@ const AppContent = () => {
               {tab === 'accounts' && <AccountsScreen key={active} />}
               {tab === 'vaults' && <VaultsScreen onChanged={refreshVaults} />}
               {tab === 'tools' && <ToolsScreen />}
-              {tab === 'settings' && (
-                <SettingsScreen onLocked={() => setPhase('closing')} />
-              )}
+              {tab === 'settings' && <SettingsScreen onLocked={() => setPhase('closing')} />}
             </div>
           </main>
         </div>

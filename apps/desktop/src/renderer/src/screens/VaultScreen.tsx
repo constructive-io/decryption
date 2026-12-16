@@ -3,7 +3,7 @@ import { Input } from '@constructive-io/ui/input';
 import {
   ResizableHandle,
   ResizablePanel,
-  ResizablePanelGroup,
+  ResizablePanelGroup
 } from '@constructive-io/ui/resizable';
 import { ScrollArea } from '@constructive-io/ui/scroll-area';
 import { Plus, Search, Star, Trash2, Undo2 } from 'lucide-react';
@@ -15,7 +15,7 @@ import { BrandGlyph, useBrandIcons } from '../components/BrandGlyph';
 import { ItemDetail } from '../components/ItemDetail';
 import { NewItemDialog } from '../components/NewItemDialog';
 import { dcrypt } from '../lib/ipc';
-import { ITEM_KINDS, itemLabel } from '../lib/item-labels';
+import { ITEM_TYPES, itemLabel } from '../lib/item-labels';
 import { errorText } from '../lib/passphrase-prompt';
 
 type Filter = 'all' | 'favorites' | 'trash';
@@ -25,7 +25,7 @@ export const VaultScreen = ({
   vaultName,
   initialItemId,
   onOpenItem,
-  onViewCodes,
+  onViewCodes
 }: {
   loginsOnly: boolean;
   vaultName: string;
@@ -56,20 +56,15 @@ export const VaultScreen = ({
       }
       if (filter === 'favorites') list = list.filter((item) => item.favorite);
       const itemKind = loginsOnly ? 'login' : kind;
-      if (itemKind !== 'all')
-        list = list.filter((item) => item.kind === itemKind);
+      if (itemKind !== 'all') list = list.filter((item) => item.kind === itemKind);
       // Trash search is local: the search endpoint only returns live items.
       if (query.trim() && filter === 'trash') {
-        list = list.filter((item) =>
-          item.title.toLowerCase().includes(query.trim().toLowerCase())
-        );
+        list = list.filter((item) => item.title.toLowerCase().includes(query.trim().toLowerCase()));
       }
       if (request !== latestRequest.current) return;
       setItems(list);
       setSelected(
-        (current) =>
-          list.find((item) => item.id === (current?.id ?? initialItemId)) ??
-          null
+        (current) => list.find((item) => item.id === (current?.id ?? initialItemId)) ?? null
       );
     } catch (err) {
       if (request === latestRequest.current) toast.error(errorText(err));
@@ -117,9 +112,7 @@ export const VaultScreen = ({
   return (
     <div className="flex h-full flex-col">
       <div className="shrink-0 border-b px-6 py-4">
-        <h1 className="text-xl font-semibold">
-          {loginsOnly ? 'Passwords & logins' : 'All items'}
-        </h1>
+        <h1 className="text-xl font-semibold">{loginsOnly ? 'Passwords & logins' : 'All items'}</h1>
         <p className="text-sm text-muted-foreground">
           {loginsOnly
             ? 'Saved website logins and passwords. Codes attached to a login stay with it.'
@@ -135,9 +128,7 @@ export const VaultScreen = ({
                 <Input
                   ref={searchInput}
                   placeholder="Search…"
-                  aria-label={
-                    filter === 'trash' ? 'Search trash titles' : 'Search items'
-                  }
+                  aria-label={filter === 'trash' ? 'Search trash titles' : 'Search items'}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -145,15 +136,11 @@ export const VaultScreen = ({
                       setSelected(items[0]);
                     } else if (e.key === 'ArrowDown' && items.length) {
                       e.preventDefault();
-                      const index = items.findIndex(
-                        (item) => item.id === selected?.id
-                      );
+                      const index = items.findIndex((item) => item.id === selected?.id);
                       setSelected(items[Math.min(index + 1, items.length - 1)]);
                     } else if (e.key === 'ArrowUp' && items.length) {
                       e.preventDefault();
-                      const index = items.findIndex(
-                        (item) => item.id === selected?.id
-                      );
+                      const index = items.findIndex((item) => item.id === selected?.id);
                       setSelected(items[Math.max(index - 1, 0)]);
                     } else if (e.key === 'Escape') {
                       setQuery('');
@@ -163,11 +150,7 @@ export const VaultScreen = ({
                   className="pl-8"
                 />
               </div>
-              <Button
-                size="icon"
-                onClick={() => setShowNew(true)}
-                aria-label="New item"
-              >
+              <Button size="icon" onClick={() => setShowNew(true)} aria-label="New item">
                 <Plus className="size-4" />
               </Button>
             </div>
@@ -193,12 +176,10 @@ export const VaultScreen = ({
                     className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5"
                     aria-label="Item type"
                     value={kind}
-                    onChange={(e) =>
-                      setKind(e.target.value as ItemKind | 'all')
-                    }
+                    onChange={(e) => setKind(e.target.value as ItemKind | 'all')}
                   >
                     <option value="all">All types</option>
-                    {ITEM_KINDS.map((entry) => (
+                    {ITEM_TYPES.map((entry) => (
                       <option key={entry.value} value={entry.value}>
                         {entry.label}
                       </option>
@@ -221,9 +202,7 @@ export const VaultScreen = ({
                     >
                       <BrandGlyph name={item.title} icon={icons[item.title]} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">
-                          {item.title}
-                        </span>
+                        <span className="block truncate font-medium">{item.title}</span>
                         <span className="block text-xs text-muted-foreground">
                           {itemLabel(item.kind)}
                         </span>
@@ -278,11 +257,7 @@ export const VaultScreen = ({
                     </p>
                     {!loading &&
                       (query.trim() ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setQuery('')}
-                        >
+                        <Button variant="outline" size="sm" onClick={() => setQuery('')}>
                           Clear search
                         </Button>
                       ) : (
@@ -292,24 +267,14 @@ export const VaultScreen = ({
                           </Button>
                         )
                       ))}
-                    {!loading &&
-                      loginsOnly &&
-                      filter === 'all' &&
-                      !query.trim() && (
-                        <>
-                          <p>
-                            Standalone one-time codes do not contain saved
-                            passwords.
-                          </p>
-                          <Button
-                            variant="link"
-                            size="sm"
-                            onClick={onViewCodes}
-                          >
-                            View one-time codes
-                          </Button>
-                        </>
-                      )}
+                    {!loading && loginsOnly && filter === 'all' && !query.trim() && (
+                      <>
+                        <p>Standalone one-time codes do not contain saved passwords.</p>
+                        <Button variant="link" size="sm" onClick={onViewCodes}>
+                          View one-time codes
+                        </Button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -331,11 +296,7 @@ export const VaultScreen = ({
             </div>
           )}
         </ResizablePanel>
-        <NewItemDialog
-          open={showNew}
-          onOpenChange={setShowNew}
-          onCreated={onOpenItem}
-        />
+        <NewItemDialog open={showNew} onOpenChange={setShowNew} onCreated={onOpenItem} />
       </ResizablePanelGroup>
     </div>
   );

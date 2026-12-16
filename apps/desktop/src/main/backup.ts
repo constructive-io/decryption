@@ -14,7 +14,7 @@ export const backupName = (now = new Date()): string => {
     now.getFullYear(),
     pad(now.getMonth() + 1),
     pad(now.getDate()),
-    `${pad(now.getHours())}${pad(now.getMinutes())}`,
+    `${pad(now.getHours())}${pad(now.getMinutes())}`
   ].join('-');
   return `dcrypt-vault-${stamp}.dcrypt`;
 };
@@ -41,7 +41,7 @@ export const backupVault = async (
     defaultPath: backupName(),
     filters: [{ name: 'Encrypted vault', extensions: ['dcrypt'] }],
     message:
-      'Backs up the personal vault only, encrypted with your master password. Export other vaults separately.',
+      'Backs up the personal vault only, encrypted with your master password. Export other vaults separately.'
   };
   const { canceled, filePath } = window
     ? await dialog.showSaveDialog(window, options)
@@ -64,7 +64,7 @@ export const restoreVault = async (
     properties: ['openFile'],
     filters: [{ name: 'Encrypted vault', extensions: ['dcrypt'] }],
     message:
-      'Choose a personal-vault backup. Any current personal vault is kept as a copy; other vault files are not replaced.',
+      'Choose a personal-vault backup. Any current personal vault is kept as a copy; other vault files are not replaced.'
   };
   const { canceled, filePaths } = window
     ? await dialog.showOpenDialog(window, options)
@@ -94,9 +94,7 @@ export const restoreVault = async (
   return { path: chosen, replaced: replaced ? kept : null };
 };
 
-const VAULT_FILE_FILTERS = [
-  { name: 'dcrypt vault', extensions: ['dcryptvault', 'dcrypt'] },
-];
+const VAULT_FILE_FILTERS = [{ name: 'dcrypt vault', extensions: ['dcryptvault', 'dcrypt'] }];
 
 /**
  * Writes one vault, still encrypted, wherever the user points: the file to
@@ -114,7 +112,7 @@ export const exportVault = async (
     defaultPath: `${name}.dcryptvault`,
     filters: VAULT_FILE_FILTERS,
     message:
-      'The file is encrypted. Only the keys and passphrase this vault opens with can read it.',
+      'The file is encrypted. Only the keys and passphrase this vault opens with can read it.'
   };
   const { canceled, filePath } = window
     ? await dialog.showSaveDialog(window, options)
@@ -151,7 +149,7 @@ export const importVault = async (
     title: 'Import a vault',
     properties: ['openFile'],
     filters: VAULT_FILE_FILTERS,
-    message: 'Choose a vault file someone shared with you, or a backup.',
+    message: 'Choose a vault file someone shared with you, or a backup.'
   };
   const { canceled, filePaths } = window
     ? await dialog.showOpenDialog(window, options)
@@ -162,15 +160,13 @@ export const importVault = async (
   let wanted = path.basename(chosen).replace(/\.[^.]+$/, '');
   if (raw[0] === 0x7b) {
     try {
-      const named = (
-        JSON.parse(Buffer.from(raw).toString('utf8')) as { name?: unknown }
-      ).name;
+      const named = (JSON.parse(Buffer.from(raw).toString('utf8')) as { name?: unknown }).name;
       if (typeof named === 'string') wanted = named;
     } catch {
       // the store says what is wrong with the file
     }
   }
   return service.store.import(raw, {
-    as: freeVaultName(wanted, service.store.names()),
+    as: freeVaultName(wanted, service.store.names())
   }).name;
 };
