@@ -14,7 +14,7 @@ import { dcrypt } from '../lib/ipc';
  */
 export const UnlockScreen = ({
   onUnlocked,
-  onWorkingChange,
+  onWorkingChange
 }: {
   onUnlocked: () => void;
   /** Lets the doors animate their mark while we are busy. */
@@ -25,6 +25,8 @@ export const UnlockScreen = ({
   const [exists, setExists] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [restoring, setRestoring] = useState(false);
+  const [restored, setRestored] = useState(false);
   const [unlockKey, setUnlockKey] = useState<BiometricStatus | null>(null);
 
   useEffect(() => {
@@ -57,6 +59,24 @@ export const UnlockScreen = ({
   useEffect(() => onWorkingChange?.(busy), [busy, onWorkingChange]);
 
   const creating = exists === false;
+
+  const openBackup = async () => {
+    setRestoring(true);
+    setError('');
+    try {
+      const result = await dcrypt.backup.restore();
+      if (result.path) {
+        setExists(true);
+        setPassphrase('');
+        setConfirm('');
+        setRestored(true);
+      }
+    } catch {
+      setError('Could not open this backup. Choose an encrypted dcrypt personal-vault backup.');
+    } finally {
+      setRestoring(false);
+    }
+  };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -92,14 +112,12 @@ export const UnlockScreen = ({
     return (
       <div className="flex max-w-md flex-col items-center gap-1 text-center">
         <p className="font-medium">
-          {creating
-            ? 'Setting up your encrypted database…'
-            : 'Unlocking your vault…'}
+          {creating ? 'Preparing your vault…' : 'Unlocking your vault…'}
         </p>
         <p className="text-sm text-muted-foreground">
           {creating
-            ? 'Deploying the local database and sealing it under your master password. This first run takes a little longer.'
-            : 'Deriving your key and loading the encrypted database.'}
+            ? 'Your passwords and codes will be encrypted on this device. First setup takes a moment.'
+            : 'Opening your encrypted vault.'}
         </p>
       </div>
     );
@@ -108,15 +126,24 @@ export const UnlockScreen = ({
   return (
     <form className="flex w-80 flex-col gap-3" onSubmit={submit}>
       <div className="text-center">
-        <p className="font-medium">
-          {creating ? 'Create your vault' : 'Unlock dcrypt'}
-        </p>
+        <p className="font-medium">{creating ? 'Create your vault' : 'Unlock dcrypt'}</p>
         <p className="text-sm text-muted-foreground">
           {creating
             ? 'Pick a master password. It never leaves this device and cannot be recovered.'
             : 'Everything stays on this device, sealed under your master password.'}
         </p>
       </div>
+      {creating && (
+        <p className="text-center text-sm text-muted-foreground">
+          Start with a personal vault for passwords and one-time codes. Add more vaults whenever you
+          need them.
+        </p>
+      )}
+      {restored && (
+        <p role="status" className="text-center text-sm">
+          Backup ready. Unlock with the master password used for that backup.
+        </p>
+      )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="master" className="sr-only">
           Master password
@@ -128,7 +155,7 @@ export const UnlockScreen = ({
           autoFocus
           value={passphrase}
           onChange={(e) => setPassphrase(e.target.value)}
-          disabled={exists === null}
+          disabled={exists === null || restoring}
         />
       </div>
       {creating && (
@@ -147,15 +174,23 @@ export const UnlockScreen = ({
       )}
       {error && (
         <Alert variant="destructive">
-          <AlertTitle>
-            {creating ? 'Cannot create vault' : 'Cannot unlock'}
-          </AlertTitle>
+          <AlertTitle>{creating ? 'Cannot create vault' : 'Cannot unlock'}</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
-      <Button type="submit" disabled={!passphrase}>
+      <Button type="submit" disabled={!passphrase || exists === null || restoring}>
         {creating ? 'Create vault' : 'Unlock'}
       </Button>
+      {creating && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={restoring}
+          onClick={() => void openBackup()}
+        >
+          {restoring ? 'Opening backup…' : 'Open a dcrypt backup…'}
+        </Button>
+      )}
       {unlockKey?.enrolled && (
         <Button type="button" variant="outline" onClick={() => void useRemembered()}>
           <Fingerprint className="size-4" />

@@ -4,7 +4,7 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
+  CardTitle
 } from '@constructive-io/ui/card';
 import {
   Dialog,
@@ -13,7 +13,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogPanel,
-  DialogTitle,
+  DialogTitle
 } from '@constructive-io/ui/dialog';
 import { Input } from '@constructive-io/ui/input';
 import { Label } from '@constructive-io/ui/label';
@@ -32,7 +32,7 @@ const ERASE_PHRASE = 'ERASE';
 const THEME_MODES: { value: ThemeMode; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
+  { value: 'dark', label: 'Dark' }
 ];
 
 export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
@@ -195,10 +195,10 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
 
       <Card>
         <CardHeader>
-          <CardTitle>Storage</CardTitle>
+          <CardTitle>Personal vault storage</CardTitle>
           <CardDescription>
-            The vault lives entirely on this device as one encrypted file. There is no account and no
-            cloud copy.
+            Your personal vault lives on this device as an encrypted file. Other vaults have their
+            own files. There is no automatic cloud copy.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-start gap-3">
@@ -211,26 +211,27 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
 
       <Card>
         <CardHeader>
-          <CardTitle>Backup</CardTitle>
+          <CardTitle>Personal vault backup</CardTitle>
           <CardDescription>
-            A backup is a copy of that same encrypted file. It stays sealed with your master password
-            — nobody who holds the copy can read it without that password, so it is safe to keep in
-            iCloud Drive, OneDrive, Dropbox, or on a USB stick.
+            This backs up your personal vault only, not every vault. It stays sealed with your
+            master password — nobody who holds the copy can read it without that password, so it is
+            safe to keep in iCloud Drive, OneDrive, Dropbox, or on a USB stick.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
             <Button onClick={backUp} disabled={busy}>
-              Back up vault…
+              Back up personal vault…
             </Button>
             <Button variant="outline" onClick={restore} disabled={busy}>
-              Restore from backup…
+              Restore personal vault…
             </Button>
           </div>
           <p className="text-muted-foreground text-sm">
-            Restoring locks the vault and replaces it with the backup you choose; the file it replaces
-            is kept alongside it. Unlock with the master password that backup was made with — changing
-            your password later does not change older backups.
+            Back up other vaults with Export file in Vaults &amp; sharing. Restoring here locks
+            dcrypt and replaces only the personal vault; the file it replaces is kept alongside it.
+            Unlock with the master password that backup was made with — changing your password later
+            does not change older backups.
           </p>
         </CardContent>
       </Card>
@@ -245,8 +246,8 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
               {unlockKey.biometric
                 ? `Your master password is kept in ${unlockKey.store} and released by your fingerprint, so you do not have to type it on this Mac.`
                 : `Your master password is kept in ${unlockKey.store}, so you do not have to type it on this machine.`}{' '}
-              The vault file is unchanged: on any other machine, and after “Forget
-              it” here, only the password opens it.
+              The vault file is unchanged: on any other machine, and after “Forget it” here, only
+              the password opens it.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex max-w-md flex-col gap-3">
@@ -306,22 +307,27 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Database</CardTitle>
-          <CardDescription>
-            Your items live in a local Postgres database that is deployed the first time you create a
-            vault. Rebuilding deploys it again from scratch and moves every item, folder, tag and code
-            across — useful after an app update changes the schema. Values move without being
-            decrypted, and your master password still opens the result.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button variant="outline" onClick={rebuild} disabled={busy}>
-            {busy ? 'Working…' : 'Rebuild database'}
-          </Button>
-        </CardContent>
-      </Card>
+      <details>
+        <summary className="cursor-pointer rounded-md py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring">
+          Advanced maintenance
+        </summary>
+        <Card>
+          <CardHeader>
+            <CardTitle>Database</CardTitle>
+            <CardDescription>
+              Your items live in a local Postgres database that is deployed the first time you
+              create a vault. Rebuilding deploys it again from scratch and moves every item, folder,
+              tag and code across — useful after an app update changes the schema. Values move
+              without being decrypted, and your master password still opens the result.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button variant="outline" onClick={rebuild} disabled={busy}>
+              {busy ? 'Working…' : 'Rebuild database'}
+            </Button>
+          </CardContent>
+        </Card>
+      </details>
 
       <Card className="border-destructive/50">
         <CardHeader>
@@ -351,14 +357,12 @@ export const SettingsScreen = ({ onLocked }: { onLocked: () => void }) => {
           <DialogHeader>
             <DialogTitle>Erase all data?</DialogTitle>
             <DialogDescription>
-              This permanently deletes {file} and every other dcrypt file on this device. It cannot be
-              undone.
+              This permanently deletes {file} and every other dcrypt file on this device. It cannot
+              be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-2">
-            <Label htmlFor="erase-phrase">
-              Type {ERASE_PHRASE} to confirm
-            </Label>
+            <Label htmlFor="erase-phrase">Type {ERASE_PHRASE} to confirm</Label>
             <Input
               id="erase-phrase"
               value={erasePhrase}

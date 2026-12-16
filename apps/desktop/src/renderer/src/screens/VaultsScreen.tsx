@@ -5,7 +5,7 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
+  CardTitle
 } from '@constructive-io/ui/card';
 import {
   Dialog,
@@ -14,7 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogPanel,
-  DialogTitle,
+  DialogTitle
 } from '@constructive-io/ui/dialog';
 import { Input } from '@constructive-io/ui/input';
 import { Label } from '@constructive-io/ui/label';
@@ -23,7 +23,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
+  SelectValue
 } from '@constructive-io/ui/select';
 import { Textarea } from '@constructive-io/ui/textarea';
 import { Copy, Download, Trash2, Upload, UserPlus, X } from 'lucide-react';
@@ -38,25 +38,25 @@ const UNLOCK_CHOICES: { value: NewVaultUnlock; label: string; hint: string }[] =
   {
     value: 'main',
     label: 'Opens with dcrypt',
-    hint: 'Nothing extra to type: it opens whenever your personal vault is open.',
+    hint: 'Nothing extra to type: it opens whenever your personal vault is open.'
   },
   {
     value: 'key',
     label: 'My key (shareable)',
-    hint: 'Opens with your personal key. Add teammates’ keys to share it; nobody shares a password.',
+    hint: 'Opens with your personal key. Add teammates’ keys to share it; nobody shares a password.'
   },
   {
     value: 'passphrase',
     label: 'Its own passphrase',
-    hint: 'A separate passphrase you type when you open it.',
-  },
+    hint: 'A separate passphrase you type when you open it.'
+  }
 ];
 
 const HOW: Record<VaultInfo['unlock'][number], string> = {
   master: 'your master password',
   vault: 'your personal vault',
   recipient: 'personal keys',
-  passphrase: 'its own passphrase',
+  passphrase: 'its own passphrase'
 };
 
 /** `Opens with your personal vault or personal keys`. */
@@ -73,9 +73,21 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
   const [unlock, setUnlock] = useState<NewVaultUnlock>('main');
   const [passphrase, setPassphrase] = useState('');
   const [keyPassphrase, setKeyPassphrase] = useState('');
-  const [shares, setShares] = useState<{ vault: string; threshold: number; shares: string[] } | null>(null);
+  const [shares, setShares] = useState<{
+    vault: string;
+    threshold: number;
+    shares: string[];
+  } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const { attempt, prompt } = usePassphrasePrompt();
+  const wantedName = name.trim().toLowerCase();
+  const nameError = !wantedName
+    ? ''
+    : !/^[a-z0-9][a-z0-9-]{0,62}$/.test(wantedName)
+      ? 'Use 1–63 letters, numbers or dashes; start with a letter or number.'
+      : wantedName === 'vault' || vaults.some((vault) => vault.name === wantedName)
+        ? 'That vault name is already in use or reserved.'
+        : '';
 
   const refresh = useCallback(async () => {
     setVaults(await dcrypt.vaults.list());
@@ -100,6 +112,7 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
 
   const create = () => {
     const wanted = name.trim().toLowerCase();
+    if (!wanted || nameError) return;
     if (unlock === 'passphrase' && passphrase.length < 8) {
       toast.error('Choose a passphrase of at least 8 characters.');
       return;
@@ -127,8 +140,13 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Vaults</h2>
-        <Button variant="outline" className="gap-2" disabled={busy} onClick={() => void importFile()}>
+        <h2 className="text-xl font-semibold">Vaults &amp; sharing</h2>
+        <Button
+          variant="outline"
+          className="gap-2"
+          disabled={busy}
+          onClick={() => void importFile()}
+        >
           <Upload className="size-4" />
           Import a vault file
         </Button>
@@ -162,7 +180,9 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
             <Button
               className="self-start"
               disabled={busy}
-              onClick={() => void act(async () => void (await dcrypt.identity.create()), 'Your key is ready')}
+              onClick={() =>
+                void act(async () => void (await dcrypt.identity.create()), 'Your key is ready')
+              }
             >
               Create my key
             </Button>
@@ -225,6 +245,8 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
                 id="vault-name"
                 placeholder="work"
                 value={name}
+                aria-invalid={!!nameError}
+                aria-describedby="vault-name-hint"
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
@@ -246,6 +268,13 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
               </Select>
             </div>
           </div>
+          <p
+            id="vault-name-hint"
+            className={`text-sm ${nameError ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground'}`}
+          >
+            {nameError ||
+              'Use a short name such as work or family. Spaces are not allowed; capitals become lowercase.'}
+          </p>
           <p className="text-sm text-muted-foreground">
             {UNLOCK_CHOICES.find((choice) => choice.value === unlock)?.hint}
           </p>
@@ -257,7 +286,11 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
               onChange={(e) => setPassphrase(e.target.value)}
             />
           )}
-          <Button className="self-start" disabled={busy || !name.trim()} onClick={create}>
+          <Button
+            className="self-start"
+            disabled={busy || !name.trim() || !!nameError}
+            onClick={create}
+          >
             Create vault
           </Button>
         </CardContent>
@@ -333,7 +366,7 @@ const VaultCard = ({
   act,
   onExport,
   onRemove,
-  onShares,
+  onShares
 }: {
   vault: VaultInfo;
   busy: boolean;
@@ -374,7 +407,11 @@ const VaultCard = ({
             </Button>
           )}
           {!personal && vault.open && (
-            <Button variant="outline" disabled={busy} onClick={() => void act(() => dcrypt.vaults.close(vault.name))}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => void act(() => dcrypt.vaults.close(vault.name))}
+            >
               Close
             </Button>
           )}
@@ -403,7 +440,9 @@ const VaultCard = ({
               )}
               {people.map((person) => (
                 <div key={person.recipient} className="flex items-center gap-2 text-sm">
-                  <span className="w-28 shrink-0 truncate font-medium">{person.label ?? 'unnamed'}</span>
+                  <span className="w-28 shrink-0 truncate font-medium">
+                    {person.label ?? 'unnamed'}
+                  </span>
                   <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
                     {person.recipient}
                   </span>
@@ -462,15 +501,22 @@ const VaultCard = ({
                   disabled={busy}
                   onClick={() =>
                     void act(async (typed) => {
-                      if (vault.recovery) await dcrypt.vaults.unshare(vault.name, BREAK_GLASS, typed);
+                      if (vault.recovery)
+                        await dcrypt.vaults.unshare(vault.name, BREAK_GLASS, typed);
                       onShares(await dcrypt.vaults.recoverySetup(vault.name, 5, 3, typed), 3);
                     })
                   }
                 >
-                  {vault.recovery ? 'Replace recovery shares' : 'Create recovery shares (any 3 of 5)'}
+                  {vault.recovery
+                    ? 'Replace recovery shares'
+                    : 'Create recovery shares (any 3 of 5)'}
                 </Button>
                 {vault.recovery && (
-                  <Button variant="outline" disabled={busy} onClick={() => setRecovering(!recovering)}>
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setRecovering(!recovering)}
+                  >
                     Recover with shares
                   </Button>
                 )}
@@ -488,11 +534,16 @@ const VaultCard = ({
                     disabled={busy || !pasted.trim()}
                     onClick={() =>
                       void act(async () => {
-                        const lines = pasted.split('\n').map((line) => line.trim()).filter(Boolean);
+                        const lines = pasted
+                          .split('\n')
+                          .map((line) => line.trim())
+                          .filter(Boolean);
                         try {
                           await dcrypt.vaults.recover(vault.name, lines);
                         } catch (err) {
-                          throw new Error(`Those shares did not work: ${errorText(err)}`, { cause: err });
+                          throw new Error(`Those shares did not work: ${errorText(err)}`, {
+                            cause: err
+                          });
                         }
                         setPasted('');
                         setRecovering(false);

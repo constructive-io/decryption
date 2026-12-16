@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import type { BackupResult } from '../shared/api';
 import { forget as forgetUnlockKey } from './biometric';
-import { vaultFilePath,VaultService } from './vault-service';
+import { vaultFilePath, VaultService } from './vault-service';
 
 /** `dcrypt-vault-2026-08-07-1432.dcrypt` — sorts chronologically in a folder. */
 export const backupName = (now = new Date()): string => {
@@ -14,7 +14,7 @@ export const backupName = (now = new Date()): string => {
     now.getFullYear(),
     pad(now.getMonth() + 1),
     pad(now.getDate()),
-    `${pad(now.getHours())}${pad(now.getMinutes())}`,
+    `${pad(now.getHours())}${pad(now.getMinutes())}`
   ].join('-');
   return `dcrypt-vault-${stamp}.dcrypt`;
 };
@@ -37,10 +37,11 @@ export const backupVault = async (
   // flush pending edits so the copy is not a moment behind the UI
   await service.flush();
   const options = {
-    title: 'Back up vault',
+    title: 'Back up personal vault',
     defaultPath: backupName(),
     filters: [{ name: 'Encrypted vault', extensions: ['dcrypt'] }],
-    message: 'The backup is encrypted with your master password.',
+    message:
+      'Backs up the personal vault only, encrypted with your master password. Export other vaults separately.'
   };
   const { canceled, filePath } = window
     ? await dialog.showSaveDialog(window, options)
@@ -59,10 +60,11 @@ export const restoreVault = async (
   window: BrowserWindow | null
 ): Promise<BackupResult> => {
   const options: Electron.OpenDialogOptions = {
-    title: 'Restore from backup',
+    title: 'Open a personal vault backup',
     properties: ['openFile'],
     filters: [{ name: 'Encrypted vault', extensions: ['dcrypt'] }],
-    message: 'Choose a vault backup. Your current vault is kept as a copy.',
+    message:
+      'Choose a personal-vault backup. Any current personal vault is kept as a copy; other vault files are not replaced.'
   };
   const { canceled, filePaths } = window
     ? await dialog.showOpenDialog(window, options)
@@ -109,7 +111,8 @@ export const exportVault = async (
     title: `Export vault "${name}"`,
     defaultPath: `${name}.dcryptvault`,
     filters: VAULT_FILE_FILTERS,
-    message: 'The file is encrypted. Only the keys and passphrase this vault opens with can read it.',
+    message:
+      'The file is encrypted. Only the keys and passphrase this vault opens with can read it.'
   };
   const { canceled, filePath } = window
     ? await dialog.showSaveDialog(window, options)
@@ -146,7 +149,7 @@ export const importVault = async (
     title: 'Import a vault',
     properties: ['openFile'],
     filters: VAULT_FILE_FILTERS,
-    message: 'Choose a vault file someone shared with you, or a backup.',
+    message: 'Choose a vault file someone shared with you, or a backup.'
   };
   const { canceled, filePaths } = window
     ? await dialog.showOpenDialog(window, options)
@@ -163,5 +166,7 @@ export const importVault = async (
       // the store says what is wrong with the file
     }
   }
-  return service.store.import(raw, { as: freeVaultName(wanted, service.store.names()) }).name;
+  return service.store.import(raw, {
+    as: freeVaultName(wanted, service.store.names())
+  }).name;
 };
