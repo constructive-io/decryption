@@ -127,7 +127,7 @@ export const TotpScreen = () => {
         <div>
           <h2 className="text-xl font-semibold">One-time codes</h2>
           <p className="text-sm text-muted-foreground">
-            Codes are generated locally by the vault database.
+            Every item with a one-time code, logins included. Codes are generated locally.
           </p>
         </div>
         <div className="flex gap-2">

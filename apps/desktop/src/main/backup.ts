@@ -91,3 +91,77 @@ export const restoreVault = async (
   await forgetUnlockKey();
   return { path: chosen, replaced: replaced ? kept : null };
 };
+
+const VAULT_FILE_FILTERS = [{ name: 'dcrypt vault', extensions: ['dcryptvault', 'dcrypt'] }];
+
+/**
+ * Writes one vault, still encrypted, wherever the user points: the file to
+ * send a teammate it is shared with, or to keep as a backup.
+ */
+export const exportVault = async (
+  service: VaultService,
+  name: string,
+  window: BrowserWindow | null
+): Promise<BackupResult> => {
+  await service.flush();
+  const bytes = service.store.export(name);
+  const options = {
+    title: `Export vault "${name}"`,
+    defaultPath: `${name}.dcryptvault`,
+    filters: VAULT_FILE_FILTERS,
+    message: 'The file is encrypted. Only the keys and passphrase this vault opens with can read it.',
+  };
+  const { canceled, filePath } = window
+    ? await dialog.showSaveDialog(window, options)
+    : await dialog.showSaveDialog(options);
+  if (canceled || !filePath) return { path: null };
+  await fs.writeFile(filePath, bytes, { mode: 0o600 });
+  return { path: filePath };
+};
+
+/** A name for an imported vault that does not collide with one already here. */
+export const freeVaultName = (wanted: string, taken: string[]): string => {
+  const base =
+    wanted
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48) || 'imported';
+  const start = base === 'vault' || base === 'personal' ? 'imported' : base;
+  if (!taken.includes(start)) return start;
+  for (let n = 2; ; n++) {
+    if (!taken.includes(`${start}-${n}`)) return `${start}-${n}`;
+  }
+};
+
+/**
+ * Loads a vault file as a new vault next to the ones already here. Nothing is
+ * replaced: a name that is taken gets a number.
+ */
+export const importVault = async (
+  service: VaultService,
+  window: BrowserWindow | null
+): Promise<string | null> => {
+  const options: Electron.OpenDialogOptions = {
+    title: 'Import a vault',
+    properties: ['openFile'],
+    filters: VAULT_FILE_FILTERS,
+    message: 'Choose a vault file someone shared with you, or a backup.',
+  };
+  const { canceled, filePaths } = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  const chosen = filePaths[0];
+  if (canceled || !chosen) return null;
+  const raw = new Uint8Array(await fs.readFile(chosen));
+  let wanted = path.basename(chosen).replace(/\.[^.]+$/, '');
+  if (raw[0] === 0x7b) {
+    try {
+      const named = (JSON.parse(Buffer.from(raw).toString('utf8')) as { name?: unknown }).name;
+      if (typeof named === 'string') wanted = named;
+    } catch {
+      // the store says what is wrong with the file
+    }
+  }
+  return service.store.import(raw, { as: freeVaultName(wanted, service.store.names()) }).name;
+};

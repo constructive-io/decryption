@@ -18,6 +18,26 @@ const api: DcryptApi & {
     rebuild: () => invoke(CHANNELS.vaultRebuild),
     eraseAll: () => invoke(CHANNELS.vaultEraseAll),
   },
+  vaults: {
+    list: () => invoke(CHANNELS.vaultsList),
+    select: (name, passphrase) => invoke(CHANNELS.vaultsSelect, name, passphrase),
+    create: (name, unlock, passphrase) => invoke(CHANNELS.vaultsCreate, name, unlock, passphrase),
+    close: (name) => invoke(CHANNELS.vaultsClose, name),
+    remove: (name) => invoke(CHANNELS.vaultsRemove, name),
+    share: (name, recipient, label, passphrase) =>
+      invoke(CHANNELS.vaultsShare, name, recipient, label, passphrase),
+    unshare: (name, ref, passphrase) => invoke(CHANNELS.vaultsUnshare, name, ref, passphrase),
+    exportFile: (name) => invoke(CHANNELS.vaultsExport, name),
+    importFile: () => invoke(CHANNELS.vaultsImport),
+    recoverySetup: (name, shares, threshold, passphrase) =>
+      invoke(CHANNELS.vaultsRecoverySetup, name, shares, threshold, passphrase),
+    recover: (name, shares) => invoke(CHANNELS.vaultsRecover, name, shares),
+  },
+  identity: {
+    status: () => invoke(CHANNELS.identityStatus),
+    create: () => invoke(CHANNELS.identityCreate),
+    adopt: (passphrase) => invoke(CHANNELS.identityAdopt, passphrase),
+  },
   items: {
     list: (options) => invoke(CHANNELS.itemsList, options),
     get: (id) => invoke(CHANNELS.itemsGet, id),
@@ -41,6 +61,7 @@ const api: DcryptApi & {
     code: (itemId) => invoke(CHANNELS.totpCode, itemId),
     list: () => invoke(CHANNELS.totpList),
     importUri: (uri) => invoke(CHANNELS.totpImportUri, uri),
+    attach: (itemId, secretOrUri) => invoke(CHANNELS.totpAttach, itemId, secretOrUri),
   },
   organize: {
     folders: () => invoke(CHANNELS.foldersList),

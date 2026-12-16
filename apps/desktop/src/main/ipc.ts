@@ -13,11 +13,12 @@ import {
   CreatePrincipalRequest,
   FieldPurpose,
   ItemKind,
+  NewVaultUnlock,
   SignInRequest,
   StepUpProof,
 } from '../shared/api';
-import { parseOtpauthUri } from '../shared/otpauth';
-import { backupVault, restoreVault } from './backup';
+import { parseOtpauthUri, parseTotpInput } from '../shared/otpauth';
+import { backupVault, exportVault, importVault, restoreVault } from './backup';
 import { biometricStatus, enrol, forget as forgetUnlockKey, unlockSecret } from './biometric';
 import { lookupBrandIcons } from './brand-icons';
 import { clearClipboardTimer, copyWithTimeout } from './clipboard';
@@ -48,12 +49,92 @@ export const registerIpc = (service: VaultService): void => {
   });
   handle(CHANNELS.vaultSave, () => service.current().save());
   handle(CHANNELS.vaultChangePassphrase, async (next: string) => {
-    await service.current().changePassphrase(assertString(next));
+    await service.personal().changePassphrase(assertString(next));
     // a remembered password that no longer opens the vault is worse than none
     if (biometricStatus().enrolled) await enrol(next);
   });
   handle(CHANNELS.vaultRebuild, () => service.rebuild());
   handle(CHANNELS.vaultEraseAll, () => service.eraseAll());
+
+  // ─── more than one vault ───
+  const optional = (value: unknown): string | undefined =>
+    value === undefined || value === null ? undefined : assertString(value);
+  handle(CHANNELS.vaultsList, () => service.list());
+  handle(CHANNELS.vaultsSelect, (name: string, passphrase?: string) =>
+    service.select(assertString(name), optional(passphrase))
+  );
+  handle(CHANNELS.vaultsCreate, async (name: string, unlock: NewVaultUnlock, passphrase?: string) => {
+    service.personal();
+    if (unlock === 'passphrase') {
+      await service.store.create(assertString(name), { type: 'passphrase', passphrase: assertString(passphrase) });
+    } else if (unlock === 'key') {
+      const recipient = service.recipient() ?? (await service.createIdentity());
+      await service.store.create(assertString(name), { type: 'recipient', recipient, label: 'me' });
+    } else {
+      await service.store.create(assertString(name), { type: 'vault' }, service.secrets());
+    }
+  });
+  handle(CHANNELS.vaultsClose, (name: string) => service.close(assertString(name)));
+  handle(CHANNELS.vaultsRemove, async (name: string) => {
+    await service.close(assertString(name));
+    service.store.remove(name);
+  });
+  handle(
+    CHANNELS.vaultsShare,
+    (name: string, recipient: string, label?: string, passphrase?: string) =>
+      // a vault that still opens with a master password is given a key of its own first,
+      // which cannot happen under an open copy of it
+      service.whileClosed(assertString(name), optional(passphrase), async () => {
+        await service.store.share(
+          name,
+          assertString(recipient).trim(),
+          optional(label)?.trim() || undefined,
+          service.secrets(optional(passphrase))
+        );
+      })
+  );
+  handle(CHANNELS.vaultsUnshare, (name: string, ref: string, passphrase?: string) =>
+    service.whileClosed(assertString(name), optional(passphrase), async () => {
+      await service.store.unshare(name, assertString(ref), service.secrets(optional(passphrase)));
+    })
+  );
+  handle(CHANNELS.vaultsExport, (name: string): unknown =>
+    exportVault(service, assertString(name), BrowserWindow.getFocusedWindow())
+  );
+  handle(CHANNELS.vaultsImport, (): unknown =>
+    importVault(service, BrowserWindow.getFocusedWindow())
+  );
+  handle(
+    CHANNELS.vaultsRecoverySetup,
+    (name: string, shares: number, threshold: number, passphrase?: string) =>
+      service.whileClosed(assertString(name), optional(passphrase), () =>
+        service.store.setupRecovery(
+          name,
+          { shares: assertInt(shares, 2, 255), threshold: assertInt(threshold, 2, 255) },
+          service.secrets(optional(passphrase))
+        )
+      )
+  );
+  handle(CHANNELS.vaultsRecover, async (name: string, shares: string[]) => {
+    const recipient = service.recipient() ?? (await service.createIdentity());
+    service.store.recover(assertString(name), assertStringArray(shares), recipient, 'me');
+  });
+  handle(CHANNELS.identityStatus, async () => ({
+    recipient: service.recipient(),
+    ready: await service.identityReady(),
+  }));
+  handle(CHANNELS.identityCreate, () => service.createIdentity());
+  handle(CHANNELS.identityAdopt, (passphrase: string) => service.adoptIdentity(assertString(passphrase)));
+
+  /** An item holding another vault's key is that vault's only way in from here. */
+  const assertNotVaultKey = (id: string): void => {
+    const vaults = service.store.openedBy(service.activeName(), id);
+    if (vaults.length) {
+      throw new Error(
+        `this item holds the key of the vault "${vaults[0]}"; remove that vault or give it another way to open first`
+      );
+    }
+  };
 
   // ─── items ───
   handle(CHANNELS.itemsList, (options?: { kind?: ItemKind; folderId?: string; trashed?: boolean }) =>
@@ -78,6 +159,7 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsTrash, async (id: string) => {
+    assertNotVaultKey(assertString(id));
     await service.current().trashItem(assertString(id));
     service.scheduleSave();
   });
@@ -86,6 +168,7 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsDestroy, async (id: string) => {
+    assertNotVaultKey(assertString(id));
     await service.current().deleteItemForever(assertString(id));
     service.scheduleSave();
   });
@@ -127,6 +210,16 @@ export const registerIpc = (service: VaultService): void => {
     }
     service.scheduleSave();
     return item;
+  });
+
+  handle(CHANNELS.totpAttach, async (itemId: string, secretOrUri: string) => {
+    const vault = service.current();
+    const id = assertString(itemId);
+    const { secret, period, digits } = parseTotpInput(assertString(secretOrUri));
+    await vault.setField(id, 'one-time code', 'totp_seed', secret);
+    if (period !== 30) await vault.setField(id, 'period', 'text', String(period), false);
+    if (digits !== 6) await vault.setField(id, 'digits', 'text', String(digits), false);
+    service.scheduleSave();
   });
 
   // ─── folders / tags / urls ───

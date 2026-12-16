@@ -34,6 +34,32 @@ export interface VaultStatus {
   file: string;
 }
 
+/** One vault on this computer and how it unlocks. */
+export interface VaultInfo {
+  name: string;
+  file: string;
+  /** `master`: the master password; `passphrase`: one of its own; `recipient`: personal keys; `vault`: opens with the personal vault. */
+  unlock: ('master' | 'passphrase' | 'recipient' | 'vault')[];
+  sharedWith: { recipient: string; label: string | null }[];
+  follows: string[];
+  open: boolean;
+  /** The vault the screens are showing. */
+  active: boolean;
+  /** Whether recovery shares have been handed out for it. */
+  recovery: boolean;
+}
+
+/** How a new vault unlocks: with the personal vault, a passphrase of its own, or your personal key. */
+export type NewVaultUnlock = 'main' | 'passphrase' | 'key';
+
+/** The user's personal key: what teammates share vaults with. */
+export interface IdentityStatus {
+  /** The `dcrypt1…` string to give a teammate; null before a key exists. */
+  recipient: string | null;
+  /** False for a key made by the CLI whose passphrase the app has not been given yet. */
+  ready: boolean;
+}
+
 export interface WalletAccountInfo {
   network: string;
   path: string;
@@ -132,6 +158,33 @@ export interface DcryptApi {
     /** Deletes the vault and every other file dcrypt keeps on this machine. */
     eraseAll(): Promise<void>;
   };
+  vaults: {
+    list(): Promise<VaultInfo[]>;
+    /** Opens the vault if needed and shows it. Rejects with `needs-passphrase:<name>` when it must be typed. */
+    select(name: string, passphrase?: string): Promise<void>;
+    create(name: string, unlock: NewVaultUnlock, passphrase?: string): Promise<void>;
+    close(name: string): Promise<void>;
+    /** Deletes the vault's files from this computer. */
+    remove(name: string): Promise<void>;
+    /** Lets a teammate's key open the vault. */
+    share(name: string, recipient: string, label?: string, passphrase?: string): Promise<void>;
+    /** Takes a key away and encrypts the vault again under a new key. */
+    unshare(name: string, ref: string, passphrase?: string): Promise<void>;
+    /** Writes the vault, still encrypted, to a file to send or keep. */
+    exportFile(name: string): Promise<BackupResult>;
+    /** Loads a vault file someone sent, or a backup, as a new vault; resolves to its name. */
+    importFile(): Promise<string | null>;
+    /** Splits a new recovery key into shares; they are shown once and kept nowhere. */
+    recoverySetup(name: string, shares: number, threshold: number, passphrase?: string): Promise<string[]>;
+    /** Regains access for your personal key from enough recovery shares. */
+    recover(name: string, shares: string[]): Promise<void>;
+  };
+  identity: {
+    status(): Promise<IdentityStatus>;
+    create(): Promise<string>;
+    /** Gives the app the passphrase of a key made by the CLI. */
+    adopt(passphrase: string): Promise<void>;
+  };
   items: {
     list(options?: { kind?: ItemKind; folderId?: string; trashed?: boolean }): Promise<VaultItem[]>;
     get(id: string): Promise<VaultItem | null>;
@@ -161,6 +214,8 @@ export interface DcryptApi {
     code(itemId: string): Promise<TotpEntry | null>;
     list(): Promise<TotpEntry[]>;
     importUri(uri: string): Promise<VaultItem>;
+    /** Puts a one-time code on an existing item, from its setup key or `otpauth://` link. */
+    attach(itemId: string, secretOrUri: string): Promise<void>;
   };
   organize: {
     folders(): Promise<VaultFolder[]>;
@@ -255,6 +310,20 @@ export const CHANNELS = {
   vaultChangePassphrase: 'vault:change-passphrase',
   vaultRebuild: 'vault:rebuild',
   vaultEraseAll: 'vault:erase-all',
+  vaultsList: 'vaults:list',
+  vaultsSelect: 'vaults:select',
+  vaultsCreate: 'vaults:create',
+  vaultsClose: 'vaults:close',
+  vaultsRemove: 'vaults:remove',
+  vaultsShare: 'vaults:share',
+  vaultsUnshare: 'vaults:unshare',
+  vaultsExport: 'vaults:export',
+  vaultsImport: 'vaults:import',
+  vaultsRecoverySetup: 'vaults:recovery-setup',
+  vaultsRecover: 'vaults:recover',
+  identityStatus: 'identity:status',
+  identityCreate: 'identity:create',
+  identityAdopt: 'identity:adopt',
   itemsList: 'items:list',
   itemsGet: 'items:get',
   itemsCreate: 'items:create',
@@ -272,6 +341,7 @@ export const CHANNELS = {
   totpCode: 'totp:code',
   totpList: 'totp:list',
   totpImportUri: 'totp:import-uri',
+  totpAttach: 'totp:attach',
   foldersList: 'folders:list',
   foldersCreate: 'folders:create',
   foldersDelete: 'folders:delete',

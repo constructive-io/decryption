@@ -70,6 +70,7 @@ export const NewItemDialog = ({
         if (username) await dcrypt.fields.set(item.id, 'username', 'username', username, false);
         if (password) await dcrypt.fields.set(item.id, 'password', 'password', password);
         if (url) await dcrypt.organize.addUrl(item.id, url);
+        if (seed.trim()) await dcrypt.totp.attach(item.id, seed);
       } else if (kind === 'totp') {
         if (seed) {
           await dcrypt.fields.set(item.id, 'seed', 'totp_seed', seed.replace(/\s+/g, '').toUpperCase());
@@ -141,6 +142,16 @@ export const NewItemDialog = ({
                   placeholder="https://example.com"
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="new-login-code">One-time code (optional)</Label>
+                <Input
+                  id="new-login-code"
+                  value={seed}
+                  onChange={(e) => setSeed(e.target.value)}
+                  placeholder="Setup key or otpauth:// link"
+                  className="font-mono"
                 />
               </div>
             </>

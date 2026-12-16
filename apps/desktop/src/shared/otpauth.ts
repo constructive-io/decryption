@@ -72,3 +72,16 @@ export const formatOtpauthUri = (params: OtpauthParams): string => {
   if (params.algorithm !== 'SHA1') url.searchParams.set('algorithm', params.algorithm);
   return url.toString();
 };
+
+/** What a site shows when you turn on two-step sign-in: an `otpauth://` link, or the bare key. */
+export const parseTotpInput = (
+  input: string
+): Pick<OtpauthParams, 'secret' | 'period' | 'digits'> => {
+  const trimmed = input.trim();
+  if (/^otpauth:/i.test(trimmed)) return parseOtpauthUri(trimmed);
+  const secret = trimmed.replace(/[\s-]+/g, '').toUpperCase();
+  if (!/^[A-Z2-7]{16,}=*$/.test(secret)) {
+    throw new Error('that is not a one-time code key: paste the setup key or the otpauth:// link');
+  }
+  return { secret, period: 30, digits: 6 };
+};
