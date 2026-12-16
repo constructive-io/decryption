@@ -37,9 +37,9 @@ allowBuilds:
   unrs-resolver: "postinstall (via napi-postinstall) downloads/selects the correct prebuilt native binary for the TypeScript resolver used by eslint; without it the resolver has no binary to load."
   electron: "postinstall downloads the platform-specific Electron binary that apps/desktop runs against; without it there is no Electron runtime to launch."
   esbuild: "postinstall downloads/selects the correct platform-specific esbuild native binary used by the build toolchain; without it esbuild has no binary to invoke."
+  fs-xattr: "install script compiles the native addon appdmg uses to write the DMG's extended attributes; without it Electron Forge cannot make the macOS DMG of apps/desktop."
+  macos-alias: "install script compiles the native addon appdmg uses to write the DMG's Applications alias; without it Electron Forge cannot make the macOS DMG of apps/desktop."
 
 # Third-party escape hatches. A reason is required; `until` expires the waiver so
 # `check` makes you re-justify it instead of letting it live forever.
 exceptions: []
-  fs-xattr: "install script compiles the native addon appdmg uses to write the DMG's extended attributes; without it Electron Forge cannot make the macOS DMG of apps/desktop."
-  macos-alias: "install script compiles the native addon appdmg uses to write the DMG's Applications alias; without it Electron Forge cannot make the macOS DMG of apps/desktop."
