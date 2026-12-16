@@ -30,6 +30,8 @@ export const keychainPath = (): string => {
   const file = account === 'dcrypt' ? 'keychain.json' : `keychain-${account}.json`;
   return resolve(dirs(), 'data', file);
 };
+/** The local encrypted vault, shared with the desktop app. */
+export const vaultFile = (): string => join(resolve(dirs(), 'data', 'db'), 'vault.dcrypt');
 export const vaultPath = (name: string): string =>
   join(resolve(dirs(), 'data', 'vaults'), `${name}.json`);
 

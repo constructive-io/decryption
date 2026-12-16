@@ -8,6 +8,7 @@ export * from './utils/bytes';
 export * from './utils/dispatch';
 export * from './utils/errors';
 export * from './utils/io';
+export * from './utils/os-store';
 export * from './utils/passphrase';
 export * from './utils/recipients';
 export * from './utils/stash';
@@ -34,7 +35,7 @@ export const options: Partial<CLIOptions> = {
     ],
     // declared so that a flag never takes the positional after it as its value:
     // `dcrypt encrypt --binary "some text"`, `dcrypt decrypt-workspace --force finance`
-    boolean: ['binary', 'force', 'json', 'staged', 'all'],
+    boolean: ['binary', 'force', 'json', 'staged', 'all', 'ask'],
   },
 };
 

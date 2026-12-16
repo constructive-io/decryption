@@ -9,6 +9,7 @@ import { guardCommand } from './commands/guard';
 import { keychainCommand } from './commands/keychain';
 import { keysCommand } from './commands/keys';
 import { passkeyCommand } from './commands/passkey';
+import { passphraseCommand } from './commands/passphrase';
 import { saltCommand } from './commands/salt';
 import { secretsCommand } from './commands/secrets';
 import { shamirCommand } from './commands/shamir';
@@ -17,7 +18,8 @@ import { walletCommand } from './commands/wallet';
 import { decryptWorkspaceCommand, encryptSectionCommand, statusCommand } from './commands/workspace';
 import { Handler, takeFirst } from './utils/dispatch';
 import { envUsage } from './utils/env';
-import { exitCodeFor, messageFor } from './utils/errors';
+import { EXIT, exitCodeFor, messageFor } from './utils/errors';
+import { lastRemembered } from './utils/passphrase';
 
 export const usageText = `
 dcrypt — local-first encryption, wallets and team secrets
@@ -40,6 +42,7 @@ Commands:
   account                 Constructive accounts and API keys, stored in the vault
   passkey                 Passkeys held in the vault; dcrypt signs for the site
   keychain                Store named secrets locally, always encrypted
+  passphrase              Let this computer remember your identity or vault passphrase
   shamir                  Split and recombine a secret into authenticated shares
   salt                    Two-layer encryption: data under a salt, salt under your passphrase
   cosmology               Read and upgrade data written by the cosmology CLI
@@ -49,6 +52,7 @@ Global options:
   --in <file> / --out     Read input from, and write output to, files ("-" is stdin)
   --passphrase-file <p>   Read the passphrase from a file
   --passphrase-stdin      Read the passphrase from stdin
+  --ask                   Prompt even when a passphrase is remembered
   --version, -v           Print the version
   --help, -h              Show this help; "dcrypt <command> --help" for a command
 
@@ -74,6 +78,7 @@ export const createCommandMap = (): Record<string, Handler> => ({
   account: accountCommand,
   passkey: passkeyCommand,
   keychain: keychainCommand,
+  passphrase: passphraseCommand,
   shamir: shamirCommand,
   salt: saltCommand,
   cosmology: cosmologyCommand,
@@ -107,12 +112,20 @@ export const dispatch = async (argv: ParsedArgs, prompter: Inquirerer): Promise<
     return 1;
   }
 
+  lastRemembered.slot = null;
   try {
     await handler(newArgv, prompter);
     return 0;
   } catch (error) {
     process.stderr.write(`Error: ${messageFor(error)}\n`);
-    return exitCodeFor(error);
+    const code = exitCodeFor(error);
+    if (code === EXIT.auth && lastRemembered.slot) {
+      const slot = lastRemembered.slot;
+      process.stderr.write(
+        `The remembered ${slot} passphrase was used and may be out of date: retry with --ask, then run "dcrypt passphrase remember ${slot}".\n`
+      );
+    }
+    return code;
   }
 };
 

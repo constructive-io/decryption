@@ -71,7 +71,7 @@ const show = (argv: ParsedArgs): void => {
 };
 
 const verify = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
-  const passphrase = await resolvePassphrase(argv, prompter);
+  const passphrase = await resolvePassphrase(argv, prompter, { remembered: 'identity' });
   const identity = loadIdentity(passphrase);
   const recipient = recipientToString(identity.publicKey);
   identity.privateKey.fill(0);

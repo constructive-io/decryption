@@ -89,7 +89,7 @@ const storeVault = (argv: ParsedArgs, vault: Vault): void => {
 };
 
 const unlockIdentity = async (argv: ParsedArgs, prompter: Inquirerer): Promise<Identity> =>
-  loadIdentity(await resolvePassphrase(argv, prompter, { message: 'Identity passphrase' }));
+  loadIdentity(await resolvePassphrase(argv, prompter, { message: 'Identity passphrase', remembered: 'identity' }));
 
 const nameOf = (argv: ParsedArgs): { name: string; newArgv: ParsedArgs } => {
   const { first, newArgv } = takeFirst(argv);

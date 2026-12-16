@@ -5,17 +5,15 @@ import {
   Vault,
   VaultItem,
 } from '@decryption/vault';
-import { resolve } from 'appstash';
 import { existsSync } from 'fs';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
-import { join } from 'path';
 
 import { runSubcommand, takeFirst } from '../utils/dispatch';
 import { CliError, EXIT } from '../utils/errors';
 import { emit, readInput, writeOutput } from '../utils/io';
 import { resolvePassphrase } from '../utils/passphrase';
-import { dirs } from '../utils/stash';
+import { vaultFile } from '../utils/stash';
 import { resolveKdf } from './encrypt';
 
 export const vaultUsage = `
@@ -57,8 +55,7 @@ Examples:
 
 const KINDS: ItemKind[] = ['login', 'note', 'card', 'identity', 'wallet', 'totp', 'ssh_key'];
 
-export const vaultFile = (): string =>
-  join(resolve(dirs(), 'data', 'db'), 'vault.dcrypt');
+export { vaultFile };
 
 export const openVault = async (
   argv: ParsedArgs,
@@ -66,6 +63,7 @@ export const openVault = async (
 ): Promise<Vault> => {
   const passphrase = await resolvePassphrase(argv, prompter, {
     message: 'Master password',
+    remembered: 'vault',
   });
   try {
     return await Vault.open({

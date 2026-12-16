@@ -1,22 +1,41 @@
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
 
 import { fromEnv } from './env';
 import { CliError, EXIT } from './errors';
 import { readStdin } from './io';
+import { accountFor, osStores, RememberSlot } from './os-store';
+import { identityPath, vaultFile } from './stash';
 
 export interface PassphraseOptions {
   /** Ask twice and compare — used when creating something new. */
   confirm?: boolean;
   message?: string;
+  /** Which remembered passphrase may answer instead of a prompt (`dcrypt passphrase remember`). */
+  remembered?: RememberSlot;
 }
+
+export const rememberedFile = (slot: RememberSlot): string =>
+  slot === 'identity' ? identityPath() : vaultFile();
+
+/**
+ * The passphrase the OS credential store holds for `slot`, or null. A passphrase outlives the
+ * file it opened when that file is erased, and must not then answer for whatever replaces it.
+ */
+export const rememberedPassphrase = (slot: RememberSlot): string | null =>
+  existsSync(rememberedFile(slot))
+    ? (osStores.current()?.get(accountFor(slot, rememberedFile(slot))) ?? null)
+    : null;
+
+/** The slot whose remembered passphrase answered last, so a rejection can say what to do about it. */
+export const lastRemembered: { slot: RememberSlot | null } = { slot: null };
 
 /**
  * Resolves a passphrase without ever accepting one on the command line.
  *
- * Order: `--passphrase-file <path>`, `DCRYPT_PASSPHRASE`, `--passphrase-stdin`, then an
- * interactive masked prompt. Passing `--passphrase` is rejected outright: argv is visible
+ * Order: `--passphrase-file <path>`, `DCRYPT_PASSPHRASE`, `--passphrase-stdin`, the passphrase
+ * remembered in the OS credential store (skipped with `--ask`), then an interactive masked prompt. Passing `--passphrase` is rejected outright: argv is visible
  * to every process on the machine.
  */
 export const resolvePassphrase = async (
@@ -46,6 +65,14 @@ export const resolvePassphrase = async (
 
   if (argv['passphrase-stdin'] || argv.passphraseStdin) {
     return readStdin().replace(/\r?\n$/, '');
+  }
+
+  if (options.remembered && !argv.ask) {
+    const remembered = rememberedPassphrase(options.remembered);
+    if (remembered !== null) {
+      lastRemembered.slot = options.remembered;
+      return remembered;
+    }
   }
 
   if (!process.stdin.isTTY) {
