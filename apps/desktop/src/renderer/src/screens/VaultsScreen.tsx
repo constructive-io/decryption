@@ -270,7 +270,7 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
           </div>
           <p
             id="vault-name-hint"
-            className={`text-sm ${nameError ? 'text-destructive' : 'text-muted-foreground'}`}
+            className={`text-sm ${nameError ? 'text-destructive dark:text-red-400' : 'text-muted-foreground'}`}
           >
             {nameError ||
               'Use a short name such as work or family. Spaces are not allowed; capitals become lowercase.'}
