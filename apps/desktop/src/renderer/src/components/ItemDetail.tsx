@@ -144,14 +144,24 @@ export const ItemDetail = ({
     if (!editing) return;
     // same name and purpose, so the vault replaces the value in place and the
     // database keeps the previous one in the item's password history
-    await dcrypt.fields.set(item.id, field.name, field.purpose, editing.value, field.concealed);
+    try {
+      await dcrypt.fields.set(item.id, field.name, field.purpose, editing.value, field.concealed);
+    } catch (err) {
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Updated ${field.name}`);
     await refresh();
   };
 
   const removeField = async (field: VaultFieldMeta) => {
-    await dcrypt.fields.remove(item.id, field.name);
     setRemoving(null);
+    try {
+      await dcrypt.fields.remove(item.id, field.name);
+    } catch (err) {
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Removed ${field.name}`);
     await refresh();
   };
@@ -184,7 +194,13 @@ export const ItemDetail = ({
   };
 
   const trash = async () => {
-    await dcrypt.items.trash(item.id);
+    try {
+      await dcrypt.items.trash(item.id);
+    } catch (err) {
+      setConfirmDelete(false);
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Moved "${item.title}" to trash`);
     setConfirmDelete(false);
     onDeleted();

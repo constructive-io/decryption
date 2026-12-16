@@ -82,6 +82,8 @@ describe('VaultStore under an app that keeps vaults open', () => {
     expect((await back.listItems()).map((item) => item.title)).toEqual(['Company bank']);
     await back.discard();
 
+    // a name is never a path
+    expect(() => store.remove('../vault')).toThrow(/not a vault name/);
     store.remove('side');
     expect(store.names()).toEqual([DEFAULT_VAULT, 'work']);
     await personal.lock();

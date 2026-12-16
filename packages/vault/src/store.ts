@@ -21,7 +21,6 @@ import {
   VAULT_KEY_FIELD,
   VAULT_KEY_KDF,
   VaultLock,
-  VaultLockError,
   vaultRefSlot,
   VaultSlot,
   withSlot,
@@ -139,11 +138,11 @@ export class VaultStore {
   file(name: string = DEFAULT_VAULT): string {
     return name === DEFAULT_VAULT
       ? join(this.options.dir, 'vault.dcrypt')
-      : join(this.vaultsDir, `${name}.dcrypt`);
+      : join(this.vaultsDir, `${VaultStore.assertName(name)}.dcrypt`);
   }
 
   lockFile(name: string): string {
-    return join(this.vaultsDir, `${name}.lock.json`);
+    return join(this.vaultsDir, `${VaultStore.assertName(name)}.lock.json`);
   }
 
   exists(name: string): boolean {
@@ -368,19 +367,14 @@ export class VaultStore {
     const slots = unlocked.lock.slots.filter((existing) => existing !== slot);
     if (!slots.length) throw new VaultStoreError('that is the only way this vault opens; add another first');
 
-    const next = generateVaultKey();
-    let rotated: VaultLock;
-    try {
-      rotated = rewrapLock({ ...unlocked.lock, slots }, next, {
-        passphrase: unlocked.via === 'passphrase' ? unlocked.passphrase : undefined,
-        kdf: secrets.kdf,
-      });
-    } catch (error) {
-      if (error instanceof VaultLockError) {
-        throw new VaultStoreError(`${error.message}; open it with that passphrase to do this`);
-      }
-      throw error;
+    // a passphrase slot is sealed again under the new key, which takes the passphrase itself
+    let passphrase = unlocked.passphrase;
+    if (passphrase === undefined && slots.some((existing) => existing.type === 'passphrase')) {
+      passphrase = await this.passphrase(name, secrets);
+      unlockWithPassphrase(unlocked.lock, passphrase);
     }
+    const next = generateVaultKey();
+    const rotated = rewrapLock({ ...unlocked.lock, slots }, next, { passphrase, kdf: secrets.kdf });
     const vault = await this.openUnlocked(name, unlocked);
     try {
       await vault.changePassphrase(next);

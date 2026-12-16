@@ -126,14 +126,10 @@ export const registerIpc = (service: VaultService): void => {
   handle(CHANNELS.identityCreate, () => service.createIdentity());
   handle(CHANNELS.identityAdopt, (passphrase: string) => service.adoptIdentity(assertString(passphrase)));
 
-  /** An item holding another vault's key is that vault's only way in from here. */
-  const assertNotVaultKey = (id: string): void => {
-    const vaults = service.store.openedBy(service.activeName(), id);
-    if (vaults.length) {
-      throw new Error(
-        `this item holds the key of the vault "${vaults[0]}"; remove that vault or give it another way to open first`
-      );
-    }
+  /** Refuses to delete or overwrite the only copy of a key another vault opens with. */
+  const assertNotHeld = async (itemId: string, field?: string): Promise<void> => {
+    const reason = await service.heldSecret(itemId, field);
+    if (reason) throw new Error(reason);
   };
 
   // ─── items ───
@@ -159,7 +155,7 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsTrash, async (id: string) => {
-    assertNotVaultKey(assertString(id));
+    await assertNotHeld(assertString(id));
     await service.current().trashItem(assertString(id));
     service.scheduleSave();
   });
@@ -168,7 +164,7 @@ export const registerIpc = (service: VaultService): void => {
     service.scheduleSave();
   });
   handle(CHANNELS.itemsDestroy, async (id: string) => {
-    assertNotVaultKey(assertString(id));
+    await assertNotHeld(assertString(id));
     await service.current().deleteItemForever(assertString(id));
     service.scheduleSave();
   });
@@ -179,6 +175,7 @@ export const registerIpc = (service: VaultService): void => {
   handle(
     CHANNELS.fieldsSet,
     async (itemId: string, name: string, purpose: FieldPurpose, value: string, concealed?: boolean) => {
+      await assertNotHeld(assertString(itemId), assertString(name));
       await service
         .current()
         .setField(assertString(itemId), assertString(name), purpose, assertString(value), concealed ?? true);
@@ -189,6 +186,7 @@ export const registerIpc = (service: VaultService): void => {
     service.current().revealField(assertString(itemId), assertString(name))
   );
   handle(CHANNELS.fieldsRemove, async (itemId: string, name: string) => {
+    await assertNotHeld(assertString(itemId), assertString(name));
     await service.current().deleteField(assertString(itemId), assertString(name));
     service.scheduleSave();
   });
@@ -216,7 +214,8 @@ export const registerIpc = (service: VaultService): void => {
     const vault = service.current();
     const id = assertString(itemId);
     const { secret, period, digits } = parseTotpInput(assertString(secretOrUri));
-    await vault.setField(id, 'one-time code', 'totp_seed', secret);
+    // `seed` is the field the vault database reads a code from
+    await vault.setField(id, 'seed', 'totp_seed', secret);
     if (period !== 30) await vault.setField(id, 'period', 'text', String(period), false);
     if (digits !== 6) await vault.setField(id, 'digits', 'text', String(digits), false);
     service.scheduleSave();

@@ -232,7 +232,9 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
               <Label>How it opens</Label>
               <Select value={unlock} onValueChange={(value) => setUnlock(value as NewVaultUnlock)}>
                 <SelectTrigger>
-                  <SelectValue />
+                  <SelectValue>
+                    {UNLOCK_CHOICES.find((choice) => choice.value === unlock)?.label}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {UNLOCK_CHOICES.map((choice) => (

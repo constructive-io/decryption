@@ -6,6 +6,7 @@ import {
   sealIdentity,
   StoredIdentity,
   Vault,
+  VAULT_KEY_FIELD,
   VaultSecrets,
   VaultStore,
 } from '@decryption/vault';
@@ -152,6 +153,27 @@ export class VaultService {
     return (JSON.parse(readFileSync(file, 'utf8')) as StoredIdentity).recipient;
   }
 
+  /**
+   * Why the field `name` of an item of the showing vault must stay as it is, or null: it is the
+   * only copy of another vault's key, or of the passphrase of the personal key.
+   */
+  async heldSecret(itemId: string, name?: string): Promise<string | null> {
+    if (name === undefined || name === VAULT_KEY_FIELD) {
+      const [vault] = this.store.openedBy(this.active, itemId);
+      if (vault) {
+        return `this item holds the key of the vault "${vault}"; remove that vault or give it another way to open first`;
+      }
+    }
+    if (
+      this.active === DEFAULT_VAULT &&
+      (name === undefined || name === IDENTITY_PASSPHRASE_FIELD) &&
+      (await this.identityItem()) === itemId
+    ) {
+      return 'this item opens your personal key, which the vaults shared with you open with';
+    }
+    return null;
+  }
+
   private async identityItem(): Promise<string | null> {
     const personal = this.personal();
     for (const item of await personal.listItems({ kind: 'note' })) {
@@ -226,9 +248,15 @@ export class VaultService {
 
   /** Opens a vault if it is not open yet, and shows it. */
   async select(name: string, passphrase?: string): Promise<void> {
-    this.personal();
+    const personal = this.personal();
     if (name !== DEFAULT_VAULT && !this.opened(name)) {
-      this.others.set(name, await this.store.open(name, this.secrets(passphrase)));
+      const vault = await this.store.open(name, this.secrets(passphrase));
+      // dcrypt may have been locked while this one was opening
+      if (this.vault !== personal || personal.isLocked) {
+        await vault.lock();
+        throw new Error('vault is locked');
+      }
+      this.others.set(name, vault);
     }
     this.active = name;
   }
