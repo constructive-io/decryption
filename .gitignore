@@ -3,3 +3,5 @@
 **/dist
 **/pnpm-debug.log
 lerna-debug.log
+# Electron Forge output of apps/desktop
+apps/desktop/release/
