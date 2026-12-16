@@ -1,4 +1,3 @@
-import { Badge } from '@constructive-io/ui/badge';
 import { Button } from '@constructive-io/ui/button';
 import { Input } from '@constructive-io/ui/input';
 import {
@@ -11,38 +10,79 @@ import { Plus, Search, Star, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import type { VaultItem } from '../../../shared/api';
+import type { ItemKind, VaultItem } from '../../../shared/api';
 import { BrandGlyph, useBrandIcons } from '../components/BrandGlyph';
 import { ItemDetail } from '../components/ItemDetail';
 import { NewItemDialog } from '../components/NewItemDialog';
 import { dcrypt } from '../lib/ipc';
+import { ITEM_KINDS, itemLabel } from '../lib/item-labels';
 import { errorText } from '../lib/passphrase-prompt';
 
 type Filter = 'all' | 'favorites' | 'trash';
 
-export const VaultScreen = () => {
+export const VaultScreen = ({
+  loginsOnly,
+  vaultName,
+  initialItemId,
+  onOpenItem,
+  onViewCodes,
+}: {
+  loginsOnly: boolean;
+  vaultName: string;
+  initialItemId?: string;
+  onOpenItem: (item: VaultItem) => void;
+  onViewCodes: () => void;
+}) => {
   const [items, setItems] = useState<VaultItem[]>([]);
   const [selected, setSelected] = useState<VaultItem | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [kind, setKind] = useState<ItemKind | 'all'>('all');
+  const [loading, setLoading] = useState(true);
+  const latestRequest = useRef(0);
   const [showNew, setShowNew] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const icons = useBrandIcons(items.map((item) => item.title));
 
   const refresh = useCallback(async () => {
-    let list: VaultItem[];
-    if (query.trim() && filter !== 'trash') {
-      list = await dcrypt.items.search(query.trim());
-    } else {
-      list = await dcrypt.items.list({ trashed: filter === 'trash' });
+    const request = ++latestRequest.current;
+    setLoading(true);
+    try {
+      let list: VaultItem[];
+      if (query.trim() && filter !== 'trash') {
+        list = await dcrypt.items.search(query.trim());
+      } else {
+        list = await dcrypt.items.list({ trashed: filter === 'trash' });
+      }
+      if (filter === 'favorites') list = list.filter((item) => item.favorite);
+      const itemKind = loginsOnly ? 'login' : kind;
+      if (itemKind !== 'all')
+        list = list.filter((item) => item.kind === itemKind);
+      // Trash search is local: the search endpoint only returns live items.
+      if (query.trim() && filter === 'trash') {
+        list = list.filter((item) =>
+          item.title.toLowerCase().includes(query.trim().toLowerCase())
+        );
+      }
+      if (request !== latestRequest.current) return;
+      setItems(list);
+      setSelected(
+        (current) =>
+          list.find((item) => item.id === (current?.id ?? initialItemId)) ??
+          null
+      );
+    } catch (err) {
+      if (request === latestRequest.current) toast.error(errorText(err));
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
     }
-    if (filter === 'favorites') list = list.filter((item) => item.favorite);
-    setItems(list);
-    setSelected((current) => list.find((item) => item.id === current?.id) ?? null);
-  }, [query, filter]);
+  }, [query, filter, kind, loginsOnly, initialItemId]);
 
   useEffect(() => {
     void refresh();
+    return () => {
+      latestRequest.current += 1;
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -75,121 +115,228 @@ export const VaultScreen = () => {
   };
 
   return (
-    <ResizablePanelGroup direction="horizontal" className="h-full">
-      <ResizablePanel defaultSize={35} minSize={25}>
-        <div className="flex h-full flex-col">
-          <div className="flex items-center gap-2 border-b p-3">
-            <div className="relative flex-1">
-              <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-              <Input
-                ref={searchInput}
-                placeholder="Search titles, sites, tags…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && items.length) {
-                    setSelected(items[0]);
-                  } else if (e.key === 'ArrowDown' && items.length) {
-                    e.preventDefault();
-                    const index = items.findIndex((item) => item.id === selected?.id);
-                    setSelected(items[Math.min(index + 1, items.length - 1)]);
-                  } else if (e.key === 'ArrowUp' && items.length) {
-                    e.preventDefault();
-                    const index = items.findIndex((item) => item.id === selected?.id);
-                    setSelected(items[Math.max(index - 1, 0)]);
-                  } else if (e.key === 'Escape') {
-                    setQuery('');
-                    searchInput.current?.blur();
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 border-b px-6 py-4">
+        <h1 className="text-xl font-semibold">
+          {loginsOnly ? 'Passwords & logins' : 'All items'}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {loginsOnly
+            ? 'Saved website logins and passwords. Codes attached to a login stay with it.'
+            : 'Logins, notes, cards, keys and standalone one-time codes in this vault.'}
+        </p>
+      </div>
+      <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel defaultSize={35} minSize={25}>
+          <div className="flex h-full flex-col">
+            <div className="flex items-center gap-2 border-b p-3">
+              <div className="relative min-w-0 flex-1">
+                <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+                <Input
+                  ref={searchInput}
+                  placeholder="Search…"
+                  aria-label={
+                    filter === 'trash' ? 'Search trash titles' : 'Search items'
                   }
-                }}
-                className="pl-8"
-              />
-            </div>
-            <Button size="icon" onClick={() => setShowNew(true)} aria-label="New item">
-              <Plus className="size-4" />
-            </Button>
-          </div>
-          <div className="flex gap-1 border-b p-2">
-            {(['all', 'favorites', 'trash'] as Filter[]).map((f) => (
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && items.length) {
+                      setSelected(items[0]);
+                    } else if (e.key === 'ArrowDown' && items.length) {
+                      e.preventDefault();
+                      const index = items.findIndex(
+                        (item) => item.id === selected?.id
+                      );
+                      setSelected(items[Math.min(index + 1, items.length - 1)]);
+                    } else if (e.key === 'ArrowUp' && items.length) {
+                      e.preventDefault();
+                      const index = items.findIndex(
+                        (item) => item.id === selected?.id
+                      );
+                      setSelected(items[Math.max(index - 1, 0)]);
+                    } else if (e.key === 'Escape') {
+                      setQuery('');
+                      searchInput.current?.blur();
+                    }
+                  }}
+                  className="pl-8"
+                />
+              </div>
               <Button
-                key={f}
-                variant={filter === f ? 'secondary' : 'ghost'}
-                size="sm"
-                onClick={() => setFilter(f)}
-                className="capitalize"
+                size="icon"
+                onClick={() => setShowNew(true)}
+                aria-label="New item"
               >
-                {f}
+                <Plus className="size-4" />
               </Button>
-            ))}
-          </div>
-          <ScrollArea className="flex-1">
-            <div className="flex flex-col p-2">
-              {items.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => setSelected(item)}
-                  className={`flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-accent ${
-                    selected?.id === item.id ? 'bg-accent' : ''
-                  }`}
-                >
-                  <BrandGlyph name={item.title} icon={icons[item.title]} />
-                  <span className="flex-1 truncate">{item.title}</span>
-                  {item.favorite && <Star className="size-3.5 fill-yellow-400 text-yellow-400" />}
-                  <Badge variant="outline" className="text-xs capitalize">
-                    {item.kind.replace('_', ' ')}
-                  </Badge>
-                  {filter === 'trash' && (
-                    <span className="flex gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void restore(item);
-                        }}
-                        aria-label="Restore"
-                      >
-                        <Undo2 className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void destroy(item);
-                        }}
-                        aria-label="Delete forever"
-                      >
-                        <Trash2 className="size-3.5 text-destructive" />
-                      </Button>
-                    </span>
-                  )}
-                </button>
-              ))}
-              {!items.length && (
-                <p className="p-4 text-center text-sm text-muted-foreground">
-                  {filter === 'trash' ? 'Trash is empty.' : 'No items yet — add your first one.'}
-                </p>
-              )}
             </div>
-          </ScrollArea>
-        </div>
-      </ResizablePanel>
-      <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={65}>
-        {selected ? (
-          <ItemDetail
-            item={selected}
-            onChanged={() => void refresh()}
-            onDeleted={() => void refresh()}
-          />
-        ) : (
-          <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-            Select an item to view its details
+            <div className="flex gap-1 border-b p-2">
+              {(['all', 'favorites', 'trash'] as Filter[]).map((f) => (
+                <Button
+                  key={f}
+                  variant={filter === f ? 'secondary' : 'ghost'}
+                  size="sm"
+                  onClick={() => setFilter(f)}
+                  aria-pressed={filter === f}
+                  className="capitalize"
+                >
+                  {f}
+                </Button>
+              ))}
+            </div>
+            {!loginsOnly && (
+              <div className="border-b px-3 py-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="shrink-0 text-muted-foreground">Type</span>
+                  <select
+                    className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5"
+                    aria-label="Item type"
+                    value={kind}
+                    onChange={(e) =>
+                      setKind(e.target.value as ItemKind | 'all')
+                    }
+                  >
+                    <option value="all">All types</option>
+                    {ITEM_KINDS.map((entry) => (
+                      <option key={entry.value} value={entry.value}>
+                        {entry.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
+            <ScrollArea className="flex-1">
+              <div className="flex flex-col p-2">
+                {items.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`flex rounded-md ${selected?.id === item.id ? 'bg-accent' : ''}`}
+                  >
+                    <button
+                      onClick={() => setSelected(item)}
+                      aria-pressed={selected?.id === item.id}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                    >
+                      <BrandGlyph name={item.title} icon={icons[item.title]} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-medium">
+                          {item.title}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {itemLabel(item.kind)}
+                        </span>
+                      </span>
+                      {item.favorite && (
+                        <Star className="size-3.5 fill-yellow-400 text-yellow-400" />
+                      )}
+                    </button>
+                    {filter === 'trash' && (
+                      <span className="flex gap-1">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void restore(item);
+                          }}
+                          aria-label={`Restore ${item.title}`}
+                        >
+                          <Undo2 className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void destroy(item);
+                          }}
+                          aria-label={`Delete ${item.title} forever`}
+                        >
+                          <Trash2 className="size-3.5 text-destructive" />
+                        </Button>
+                      </span>
+                    )}
+                  </div>
+                ))}
+                {!items.length && (
+                  <div
+                    className="space-y-3 p-4 text-center text-sm text-muted-foreground"
+                    role="status"
+                  >
+                    <p>
+                      {loading
+                        ? 'Loading…'
+                        : query.trim()
+                          ? `No matches for “${query.trim()}” in ${vaultName}.`
+                          : filter === 'trash'
+                            ? `Trash is empty in ${vaultName}.`
+                            : filter === 'favorites'
+                              ? `No favorites in this view of ${vaultName}.`
+                              : `No ${loginsOnly ? 'passwords or logins' : kind === 'all' ? 'items' : itemLabel(kind).toLowerCase() + ' items'} saved in ${vaultName}.`}
+                    </p>
+                    {!loading &&
+                      (query.trim() ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setQuery('')}
+                        >
+                          Clear search
+                        </Button>
+                      ) : (
+                        filter === 'all' && (
+                          <Button size="sm" onClick={() => setShowNew(true)}>
+                            {loginsOnly ? 'Add login' : 'Add item'}
+                          </Button>
+                        )
+                      ))}
+                    {!loading &&
+                      loginsOnly &&
+                      filter === 'all' &&
+                      !query.trim() && (
+                        <>
+                          <p>
+                            Standalone one-time codes do not contain saved
+                            passwords.
+                          </p>
+                          <Button
+                            variant="link"
+                            size="sm"
+                            onClick={onViewCodes}
+                          >
+                            View one-time codes
+                          </Button>
+                        </>
+                      )}
+                  </div>
+                )}
+              </div>
+            </ScrollArea>
           </div>
-        )}
-      </ResizablePanel>
-      <NewItemDialog open={showNew} onOpenChange={setShowNew} onCreated={() => void refresh()} />
-    </ResizablePanelGroup>
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize={65}>
+          {selected ? (
+            <ItemDetail
+              key={selected.id}
+              item={selected}
+              onChanged={() => void refresh()}
+              onDeleted={() => void refresh()}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              Select an item to view its details
+            </div>
+          )}
+        </ResizablePanel>
+        <NewItemDialog
+          open={showNew}
+          onOpenChange={setShowNew}
+          onCreated={onOpenItem}
+        />
+      </ResizablePanelGroup>
+    </div>
   );
 };

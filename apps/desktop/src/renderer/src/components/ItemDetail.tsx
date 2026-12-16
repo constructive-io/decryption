@@ -13,12 +13,29 @@ import { Button } from '@constructive-io/ui/button';
 import { Input } from '@constructive-io/ui/input';
 import { Progress } from '@constructive-io/ui/progress';
 import { Separator } from '@constructive-io/ui/separator';
-import { Check, Copy, Eye, EyeOff, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Pencil,
+  Plus,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import type { TotpEntry, VaultFieldMeta, VaultItem, VaultTag } from '../../../shared/api';
+import type {
+  TotpEntry,
+  VaultFieldMeta,
+  VaultItem,
+  VaultTag,
+} from '../../../shared/api';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
+import { loadVisibleFields } from '../lib/item-fields';
+import { fieldLabel } from '../lib/item-labels';
 import { errorText } from '../lib/passphrase-prompt';
 import { BrandGlyph, useBrandIcons } from './BrandGlyph';
 
@@ -42,10 +59,16 @@ export const ItemDetail = ({
   onDeleted: () => void;
 }) => {
   // Keyed by item so a pending load never renders the previous item's fields.
-  const [loaded, setLoaded] = useState<{ itemId: string; fields: VaultFieldMeta[] }>({
-    itemId: item.id,
+  const [loaded, setLoaded] = useState<{
+    itemId: string;
+    fields: VaultFieldMeta[];
+    values: Record<string, string>;
+  }>({
+    itemId: '',
     fields: [],
+    values: {},
   });
+  const loadVersion = useRef(0);
   const [urls, setUrls] = useState<string[]>([]);
   const [tags, setTags] = useState<VaultTag[]>([]);
   const [revealed, setRevealed] = useState<Record<string, string>>({});
@@ -57,22 +80,42 @@ export const ItemDetail = ({
   const [codeKey, setCodeKey] = useState<string | null>(null);
   const [totp, setTotp] = useState<TotpEntry | null>(null);
   /** The field being edited, and the value typed so far. */
-  const [editing, setEditing] = useState<{ name: string; value: string } | null>(null);
+  const [editing, setEditing] = useState<{
+    name: string;
+    value: string;
+  } | null>(null);
   /** Non-null while the title is being renamed. */
   const [title, setTitle] = useState<string | null>(null);
   const [removing, setRemoving] = useState<VaultFieldMeta | null>(null);
   const icons = useBrandIcons([item.title]);
 
   const refresh = useCallback(async () => {
+    const version = ++loadVersion.current;
     setRevealed({});
     setEditing(null);
-    setLoaded({ itemId: item.id, fields: await dcrypt.fields.list(item.id) });
-    setUrls(await dcrypt.organize.urls(item.id));
-    setTags(await dcrypt.organize.tags(item.id));
+    try {
+      const [fields, nextUrls, nextTags] = await Promise.all([
+        dcrypt.fields.list(item.id),
+        dcrypt.organize.urls(item.id),
+        dcrypt.organize.tags(item.id),
+      ]);
+      const values = await loadVisibleFields(fields, (name) =>
+        dcrypt.fields.reveal(item.id, name)
+      );
+      if (version !== loadVersion.current) return;
+      setLoaded({ itemId: item.id, fields, values });
+      setUrls(nextUrls);
+      setTags(nextTags);
+    } catch (err) {
+      if (version === loadVersion.current) toast.error(errorText(err));
+    }
   }, [item.id]);
 
   useEffect(() => {
     void refresh();
+    return () => {
+      loadVersion.current += 1;
+    };
   }, [refresh]);
 
   const fields = loaded.itemId === item.id ? loaded.fields : [];
@@ -136,7 +179,8 @@ export const ItemDetail = ({
 
   /** Opens the editor on a field, revealing what is there to be edited. */
   const startEdit = async (field: VaultFieldMeta) => {
-    const value = revealed[field.name] ?? (await dcrypt.fields.reveal(item.id, field.name));
+    const value =
+      revealed[field.name] ?? (await dcrypt.fields.reveal(item.id, field.name));
     setEditing({ name: field.name, value });
   };
 
@@ -145,7 +189,13 @@ export const ItemDetail = ({
     // same name and purpose, so the vault replaces the value in place and the
     // database keeps the previous one in the item's password history
     try {
-      await dcrypt.fields.set(item.id, field.name, field.purpose, editing.value, field.concealed);
+      await dcrypt.fields.set(
+        item.id,
+        field.name,
+        field.purpose,
+        editing.value,
+        field.concealed
+      );
     } catch (err) {
       toast.error(errorText(err));
       return;
@@ -175,7 +225,12 @@ export const ItemDetail = ({
 
   const addField = async () => {
     if (!newFieldName.trim() || !newFieldValue) return;
-    await dcrypt.fields.set(item.id, newFieldName.trim(), 'text', newFieldValue);
+    await dcrypt.fields.set(
+      item.id,
+      newFieldName.trim(),
+      'text',
+      newFieldValue
+    );
     setNewFieldName('');
     setNewFieldValue('');
     await refresh();
@@ -211,7 +266,11 @@ export const ItemDetail = ({
       <div className="flex items-start justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-xl font-semibold">
-            <BrandGlyph name={item.title} icon={icons[item.title]} className="size-6" />
+            <BrandGlyph
+              name={item.title}
+              icon={icons[item.title]}
+              className="size-6"
+            />
             {title === null ? (
               <button
                 className="rounded px-1 text-left hover:bg-muted"
@@ -236,12 +295,16 @@ export const ItemDetail = ({
             )}
           </h2>
           <div className="mt-1 flex items-center gap-2">
-            <Badge variant="secondary">{KIND_LABEL[item.kind] ?? item.kind}</Badge>
+            <Badge variant="secondary">
+              {KIND_LABEL[item.kind] ?? item.kind}
+            </Badge>
             {tags.map((tag) => (
               <Badge key={tag.id} variant="outline" className="gap-1">
                 {tag.name}
                 <button
-                  onClick={() => void dcrypt.organize.untag(item.id, tag.name).then(refresh)}
+                  onClick={() =>
+                    void dcrypt.organize.untag(item.id, tag.name).then(refresh)
+                  }
                   aria-label={`Remove tag ${tag.name}`}
                 >
                   <X className="size-3" />
@@ -251,8 +314,15 @@ export const ItemDetail = ({
           </div>
         </div>
         <div className="flex gap-1">
-          <Button variant="ghost" size="icon" onClick={toggleFavorite} aria-label="Favorite">
-            <Star className={`size-4 ${item.favorite ? 'fill-yellow-400 text-yellow-400' : ''}`} />
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={toggleFavorite}
+            aria-label="Favorite"
+          >
+            <Star
+              className={`size-4 ${item.favorite ? 'fill-yellow-400 text-yellow-400' : ''}`}
+            />
           </Button>
           <Button
             variant="ghost"
@@ -291,9 +361,15 @@ export const ItemDetail = ({
         </div>
       )}
 
-      {!hasTotpSeed && item.kind === 'login' && loaded.itemId === item.id && (
-        codeKey === null ? (
-          <Button variant="outline" className="self-start" onClick={() => setCodeKey('')}>
+      {!hasTotpSeed &&
+        item.kind === 'login' &&
+        loaded.itemId === item.id &&
+        (codeKey === null ? (
+          <Button
+            variant="outline"
+            className="self-start"
+            onClick={() => setCodeKey('')}
+          >
             <Plus className="size-4" /> One-time code
           </Button>
         ) : (
@@ -310,46 +386,53 @@ export const ItemDetail = ({
               className="font-mono"
               aria-label="One-time code setup key"
             />
-            <Button variant="outline" onClick={() => void attachCode()} disabled={!codeKey.trim()}>
+            <Button
+              variant="outline"
+              onClick={() => void attachCode()}
+              disabled={!codeKey.trim()}
+            >
               Add code
             </Button>
           </div>
-        )
-      )}
+        ))}
 
       <div className="flex flex-col gap-3">
         {fields.map((field) => (
           <div key={field.id} className="flex items-center gap-2">
-            <span className="w-32 shrink-0 text-sm text-muted-foreground">{field.name}</span>
+            <span className="w-24 shrink-0 break-words text-sm text-muted-foreground">
+              {fieldLabel(field.name)}
+            </span>
             {editing?.name === field.name ? (
               <Input
                 autoFocus
                 value={editing.value}
-                onChange={(e) => setEditing({ name: field.name, value: e.target.value })}
+                onChange={(e) =>
+                  setEditing({ name: field.name, value: e.target.value })
+                }
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void saveEdit(field);
                   if (e.key === 'Escape') setEditing(null);
                 }}
                 className="font-mono"
-                aria-label={`${field.name} value`}
+                aria-label={`${fieldLabel(field.name)} value`}
               />
             ) : (
               <Input
                 readOnly
-                type={field.concealed && revealed[field.name] === undefined ? 'password' : 'text'}
+                type={
+                  field.concealed && revealed[field.name] === undefined
+                    ? 'password'
+                    : 'text'
+                }
                 value={
                   revealed[field.name] !== undefined
                     ? revealed[field.name]
                     : field.concealed
                       ? '••••••••••••'
-                      : (revealed[field.name] ?? '')
+                      : (loaded.values[field.name] ?? '')
                 }
-                onFocus={() => {
-                  if (!field.concealed && revealed[field.name] === undefined) {
-                    void toggleReveal(field.name);
-                  }
-                }}
-                className="font-mono"
+                aria-label={`${fieldLabel(field.name)} value`}
+                className="min-w-0 font-mono"
               />
             )}
             {field.concealed && editing?.name !== field.name && (
@@ -357,7 +440,7 @@ export const ItemDetail = ({
                 variant="ghost"
                 size="icon"
                 onClick={() => void toggleReveal(field.name)}
-                aria-label={revealed[field.name] !== undefined ? 'Hide' : 'Reveal'}
+                aria-label={`${revealed[field.name] !== undefined ? 'Hide' : 'Reveal'} ${fieldLabel(field.name)}`}
               >
                 {revealed[field.name] !== undefined ? (
                   <EyeOff className="size-4" />
@@ -376,7 +459,12 @@ export const ItemDetail = ({
                 >
                   <Check className="size-4" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => setEditing(null)} aria-label="Cancel">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setEditing(null)}
+                  aria-label="Cancel"
+                >
                   <X className="size-4" />
                 </Button>
               </>
@@ -386,7 +474,7 @@ export const ItemDetail = ({
                   variant="ghost"
                   size="icon"
                   onClick={() => void copyField(field.name)}
-                  aria-label="Copy"
+                  aria-label={`Copy ${fieldLabel(field.name)}`}
                 >
                   <Copy className="size-4" />
                 </Button>
@@ -394,7 +482,7 @@ export const ItemDetail = ({
                   variant="ghost"
                   size="icon"
                   onClick={() => void startEdit(field)}
-                  aria-label={`Edit ${field.name}`}
+                  aria-label={`Edit ${fieldLabel(field.name)}`}
                 >
                   <Pencil className="size-4" />
                 </Button>
@@ -411,7 +499,11 @@ export const ItemDetail = ({
           </div>
         ))}
         {!fields.length && (
-          <p className="text-sm text-muted-foreground">No fields yet.</p>
+          <p className="text-sm text-muted-foreground">
+            {loaded.itemId === item.id
+              ? 'No fields yet.'
+              : 'Loading saved fields…'}
+          </p>
         )}
       </div>
 
@@ -428,7 +520,11 @@ export const ItemDetail = ({
           value={newFieldValue}
           onChange={(e) => setNewFieldValue(e.target.value)}
         />
-        <Button variant="outline" onClick={addField} disabled={!newFieldName.trim() || !newFieldValue}>
+        <Button
+          variant="outline"
+          onClick={addField}
+          disabled={!newFieldName.trim() || !newFieldValue}
+        >
           <Plus className="size-4" /> Field
         </Button>
       </div>
@@ -439,7 +535,13 @@ export const ItemDetail = ({
           <div className="flex flex-col gap-1">
             <span className="text-sm font-medium">Websites</span>
             {urls.map((url) => (
-              <a key={url} href={url} target="_blank" rel="noreferrer" className="text-sm text-primary underline">
+              <a
+                key={url}
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-sm text-primary underline"
+              >
                 {url}
               </a>
             ))}
@@ -460,18 +562,23 @@ export const ItemDetail = ({
         </Button>
       </div>
 
-      <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+      <AlertDialog
+        open={removing !== null}
+        onOpenChange={(open) => !open && setRemoving(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The value is deleted from the vault. A field has no trash to go to,
-              so this cannot be undone.
+              The value is deleted from the vault. A field has no trash to go
+              to, so this cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => removing && void removeField(removing)}>
+            <AlertDialogAction
+              onClick={() => removing && void removeField(removing)}
+            >
               Remove field
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -488,7 +595,9 @@ export const ItemDetail = ({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void trash()}>Move to trash</AlertDialogAction>
+            <AlertDialogAction onClick={() => void trash()}>
+              Move to trash
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

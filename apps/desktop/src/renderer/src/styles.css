@@ -1,12 +1,12 @@
-@import "@constructive-io/ui/globals.css";
+@import '@constructive-io/ui/globals.css';
 
 /* Tailwind does not scan node_modules by default — pick up the classes the ui components use. */
 @source "../../../node_modules/@constructive-io/ui/dist";
 
 @custom-variant dark (&:is(.dark *));
 
-/* Token values follow constructive-desktop: a warm light palette and a blue-gray
-   dark palette, with dcrypt's blue kept as --primary in both modes. */
+/* Keep the warm light and blue-gray dark surfaces; tune blue independently for
+   readable text and controls in each theme. */
 :root {
   --background: oklch(0.905 0.009 85);
   --foreground: oklch(0.265 0.012 265);
@@ -14,8 +14,8 @@
   --card-foreground: oklch(0.265 0.012 265);
   --popover: oklch(0.95 0.007 85);
   --popover-foreground: oklch(0.265 0.012 265);
-  --primary: oklch(0.688 0.1754 245.6151);
-  --primary-foreground: oklch(0.979 0.021 166.113);
+  --primary: oklch(0.46 0.14 250);
+  --primary-foreground: oklch(0.99 0 0);
   --secondary: oklch(0.785 0.013 85);
   --secondary-foreground: oklch(0.265 0.012 265);
   --muted: oklch(0.875 0.01 85);
@@ -26,7 +26,7 @@
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.82 0.012 85);
   --input: oklch(0.825 0.012 85);
-  --ring: oklch(0.7 0.06 245);
+  --ring: oklch(0.46 0.14 250);
   --radius: 0.375rem;
 }
 
@@ -38,7 +38,7 @@
   --popover: oklch(0.3 0.013 245);
   --popover-foreground: oklch(0.945 0.005 245);
   --primary: oklch(0.688 0.1754 245.6151);
-  --primary-foreground: oklch(0.979 0.021 166.113);
+  --primary-foreground: oklch(0.16 0.01 245);
   --secondary: oklch(0.4 0.015 245);
   --secondary-foreground: oklch(0.95 0.005 245);
   --muted: oklch(0.305 0.013 245);

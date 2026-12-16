@@ -23,17 +23,8 @@ import { toast } from 'sonner';
 import type { ItemKind, VaultItem } from '../../../shared/api';
 import { parseTotpInput } from '../../../shared/otpauth';
 import { dcrypt } from '../lib/ipc';
+import { ITEM_KINDS } from '../lib/item-labels';
 import { PasswordGenerator } from './PasswordGenerator';
-
-const KINDS: { value: ItemKind; label: string }[] = [
-  { value: 'login', label: 'Login' },
-  { value: 'note', label: 'Secure note' },
-  { value: 'card', label: 'Card' },
-  { value: 'identity', label: 'Identity' },
-  { value: 'wallet', label: 'Wallet' },
-  { value: 'totp', label: 'One-time code' },
-  { value: 'ssh_key', label: 'SSH key' },
-];
 
 export const NewItemDialog = ({
   open,
@@ -70,13 +61,26 @@ export const NewItemDialog = ({
       if (kind === 'login' && seed.trim()) parseTotpInput(seed);
       const item = await dcrypt.items.create(kind, title.trim());
       if (kind === 'login') {
-        if (username) await dcrypt.fields.set(item.id, 'username', 'username', username, false);
-        if (password) await dcrypt.fields.set(item.id, 'password', 'password', password);
+        if (username)
+          await dcrypt.fields.set(
+            item.id,
+            'username',
+            'username',
+            username,
+            false
+          );
+        if (password)
+          await dcrypt.fields.set(item.id, 'password', 'password', password);
         if (url) await dcrypt.organize.addUrl(item.id, url);
         if (seed.trim()) await dcrypt.totp.attach(item.id, seed);
       } else if (kind === 'totp') {
         if (seed) {
-          await dcrypt.fields.set(item.id, 'seed', 'totp_seed', seed.replace(/\s+/g, '').toUpperCase());
+          await dcrypt.fields.set(
+            item.id,
+            'seed',
+            'totp_seed',
+            seed.replace(/\s+/g, '').toUpperCase()
+          );
         }
       } else if (note) {
         await dcrypt.fields.set(item.id, 'note', 'text', note);
@@ -97,18 +101,31 @@ export const NewItemDialog = ({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>New item</DialogTitle>
-          <DialogDescription>Everything is encrypted before it is stored.</DialogDescription>
+          <DialogDescription>
+            Save a login with its password and optional one-time code, or choose
+            another item type.
+          </DialogDescription>
         </DialogHeader>
+        {kind === 'login' && (
+          <p className="px-6 text-sm text-muted-foreground">
+            Have a setup key? Add an optional one-time code below Website.
+          </p>
+        )}
         <DialogPanel className="flex flex-col gap-4">
           <div className="flex gap-3">
             <div className="flex w-44 flex-col gap-1.5">
               <Label>Type</Label>
-              <Select value={kind} onValueChange={(v) => setKind(v as ItemKind)}>
+              <Select
+                value={kind}
+                onValueChange={(v) => setKind(v as ItemKind)}
+              >
                 <SelectTrigger>
-                  <SelectValue>{KINDS.find((k) => k.value === kind)?.label}</SelectValue>
+                  <SelectValue>
+                    {ITEM_KINDS.find((k) => k.value === kind)?.label}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {KINDS.map((k) => (
+                  {ITEM_KINDS.map((k) => (
                     <SelectItem key={k.value} value={k.value}>
                       {k.label}
                     </SelectItem>
@@ -118,7 +135,12 @@ export const NewItemDialog = ({
             </div>
             <div className="flex flex-1 flex-col gap-1.5">
               <Label htmlFor="new-title">Title</Label>
-              <Input id="new-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
+              <Input
+                id="new-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                autoFocus
+              />
             </div>
           </div>
 
@@ -126,7 +148,11 @@ export const NewItemDialog = ({
             <>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="new-username">Username</Label>
-                <Input id="new-username" value={username} onChange={(e) => setUsername(e.target.value)} />
+                <Input
+                  id="new-username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="new-password">Password</Label>
@@ -176,12 +202,20 @@ export const NewItemDialog = ({
           {kind !== 'login' && kind !== 'totp' && (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="new-note">Secret value</Label>
-              <Input id="new-note" value={note} onChange={(e) => setNote(e.target.value)} />
+              <Input
+                id="new-note"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
             </div>
           )}
         </DialogPanel>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            disabled={busy}
+          >
             Cancel
           </Button>
           <Button onClick={create} disabled={busy || !title.trim()}>
