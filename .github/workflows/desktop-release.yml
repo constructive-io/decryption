@@ -1,17 +1,17 @@
-name: Desktop release
+name: Decryption App release
 
-# A `desktop-v<version>` tag builds the signed, notarized macOS app and opens a draft GitHub
+# An `app-v<version>` tag builds the signed, notarized macOS app and opens a draft GitHub
 # release. A manual run builds an unsigned test app and uploads it to the run.
 on:
   push:
-    tags: ['desktop-v*']
+    tags: ['app-v*']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: desktop-release-${{ github.ref }}
+  group: decryption-app-release-${{ github.ref }}
 
 jobs:
   build:
@@ -34,7 +34,7 @@ jobs:
       - name: Match the tag to the package version
         if: github.ref_type == 'tag'
         run: |
-          expected="desktop-v$(node -p 'require("./apps/desktop/package.json").version')"
+          expected="app-v$(node -p 'require("./apps/desktop/package.json").version')"
           if [ "$GITHUB_REF_NAME" != "$expected" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match apps/desktop/package.json version $expected"
             exit 1
@@ -96,11 +96,20 @@ jobs:
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # PublisherGitHub names the draft after the tag (`app-v0.1.0`); retitle it for humans.
+      - name: Title the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p 'require("./apps/desktop/package.json").version')
+          gh release edit "$GITHUB_REF_NAME" --title "Decryption App v${version}" --draft
+
       - name: Upload the test build
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: dcrypt-desktop-${{ github.sha }}
+          name: decryption-app-${{ github.sha }}
           path: |
             apps/desktop/release/make/dmg/arm64/*.dmg
             apps/desktop/release/make/zip/darwin/arm64/*.zip

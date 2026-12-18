@@ -54,7 +54,7 @@ const config: ForgeConfig = {
   publishers: [
     new PublisherGitHub({
       repository: { owner: 'constructive-io', name: 'decryption' },
-      tagPrefix: 'desktop-v',
+      tagPrefix: 'app-v',
       draft: true,
       prerelease: version.includes('-'),
       generateReleaseNotes: true,
