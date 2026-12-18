@@ -24,7 +24,7 @@ const config: ForgeConfig = {
   packagerConfig: {
     ...signing,
     name: APP_NAME,
-    appBundleId: 'io.constructive.dcrypt',
+    appBundleId: 'io.constructive.decryption',
     icon: './resources/icon',
     asar: { unpack: '**/*.node' },
     // node_modules is not packed: packageAfterCopy places the runtime dependencies itself
