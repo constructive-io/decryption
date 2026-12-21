@@ -53,8 +53,12 @@ describe('schema', () => {
       'items',
       'meta',
       'password_history',
+      'sealed_items',
+      'seen_nonces',
       'tags',
+      'trusted_writers',
       'urls',
+      'vault_keys',
     ]);
   });
 });
