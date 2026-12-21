@@ -586,6 +586,8 @@ export class VaultStore {
     writeFileSync(file, data, { mode: 0o600 });
     if (lock) this.writeLock(lock);
     else if (name !== DEFAULT_VAULT) rmSync(this.lockFile(name), { force: true });
+    // Invalidate any cached write-only public target so drops never seal to the replaced vault's key
+    rmSync(this.pubFile(name), { force: true });
     return this.describe(name);
   }
 
