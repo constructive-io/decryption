@@ -9,6 +9,13 @@ import {
 import { hkdf } from '@decryption/hashes/hkdf';
 import { sha256 } from '@decryption/hashes/sha2';
 import { bytesToHex, randomBytes, utf8ToBytes } from '@decryption/hashes/utils';
+import {
+  generateIdentity,
+  Identity,
+  identityFromString,
+  identityToString,
+  recipientToString,
+} from '@decryption/keys';
 import { PGlite } from '@electric-sql/pglite';
 import { PgpmPackage } from '@pgpmjs/core';
 import { getEnvOptions } from '@pgpmjs/env';
@@ -18,13 +25,29 @@ import * as path from 'path';
 import { teardownPgPools } from 'pg-cache';
 
 import {
+  assertValidEnvelope,
+  formatWriterPublicKey,
+  openSealedItem,
+  parseWriterPublicKey,
+  SealedItemEnvelope,
+  SealedItemError,
+  SealedItemPayload,
+  verifyEnvelopeSignature,
+  writerKeyId,
+} from './sealed';
+import {
+  AbsorbResult,
   AuditEntry,
   FieldPurpose,
   ItemKind,
+  PendingSealedItem,
   TotpOptions,
+  TrustedWriter,
+  UnsignedDropPolicy,
   VaultFieldMeta,
   VaultFolder,
   VaultItem,
+  VaultPublicTarget,
   VaultTag,
 } from './types';
 
@@ -45,6 +68,26 @@ export interface RebuildReport {
 
 const DB_KEY_INFO = 'dcrypt/db-values';
 const DB_KEY_SALT_META = 'db_key_salt';
+const VAULT_ID_META = 'vault_id';
+const UNSIGNED_POLICY_META = 'unsigned_drop_policy';
+const SEAL_KEY_ID = 'seal';
+const VALID_UNSIGNED_POLICIES: ReadonlySet<string> = new Set<UnsignedDropPolicy>([
+  'inbox',
+  'approve',
+  'reject',
+]);
+
+const INFERRED_FIELD_PURPOSE: Record<string, FieldPurpose> = {
+  username: 'username',
+  password: 'password',
+  seed: 'totp_seed',
+  totp: 'totp_seed',
+  mnemonic: 'mnemonic',
+  private_key: 'private_key',
+  token: 'token',
+  api_key: 'token',
+  url: 'url',
+};
 
 export interface OpenVaultOptions {
   /** Path of the encrypted vault snapshot (created if missing). */
@@ -125,10 +168,11 @@ export class Vault {
 
     const salt = await Vault.readDbKeySalt(db);
     const dbKey = deriveDbKey(passphrase, salt);
+    const initializedSeal = await Vault.ensureSealKeypair(db, dbKey);
     // derive the snapshot key once: every later save costs only the AEAD pass,
     // so locking and autosave never block on Argon2id
     const vault = new Vault(db, deriveEnvelopeKey(passphrase, kdf), dbKey, file);
-    if (!exists) {
+    if (!exists || initializedSeal) {
       await vault.save();
     }
     return vault;
@@ -172,6 +216,45 @@ export class Vault {
    */
   private static async ensureSchema(db: PGlite): Promise<void> {
     for (const statement of ADDED_ENUM_VALUES) await db.query(statement);
+    for (const statement of ADDED_TABLES) await db.query(statement);
+  }
+
+  /** Lazily generates `vault_id` and the per-vault X25519 seal keypair (`vault_pub`/`vault_priv`). */
+  private static async ensureSealKeypair(db: PGlite, dbKey: string): Promise<boolean> {
+    let changed = false;
+    const idRow = await db.query<{ value: string }>(
+      'SELECT value FROM dcrypt_vault.meta WHERE key = $1',
+      [VAULT_ID_META]
+    );
+    if (!idRow.rows.length) {
+      await db.query(
+        'INSERT INTO dcrypt_vault.meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING',
+        [VAULT_ID_META, bytesToHex(randomBytes(16))]
+      );
+      changed = true;
+    }
+
+    const keyRow = await db.query<{ id: string }>(
+      'SELECT id FROM dcrypt_vault.vault_keys WHERE id = $1',
+      [SEAL_KEY_ID]
+    );
+    if (!keyRow.rows.length) {
+      const identity = generateIdentity();
+      try {
+        const pub = recipientToString(identity.publicKey);
+        const sec = identityToString(identity);
+        await db.query(
+          `INSERT INTO dcrypt_vault.vault_keys (id, public_key, private_key_enc)
+           VALUES ($1, $2, pgp_sym_encrypt($3, $4, 'compress-algo=1, cipher-algo=aes256'))
+           ON CONFLICT (id) DO NOTHING`,
+          [SEAL_KEY_ID, pub, sec, dbKey]
+        );
+      } finally {
+        identity.privateKey.fill(0);
+      }
+      changed = true;
+    }
+    return changed;
   }
 
   /**
@@ -534,6 +617,11 @@ export class Vault {
          SET value_enc = pgp_sym_encrypt(pgp_sym_decrypt(value_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
         [this.dbKey, nextKey]
       );
+      await db.query(
+        `UPDATE dcrypt_vault.vault_keys
+         SET private_key_enc = pgp_sym_encrypt(pgp_sym_decrypt(private_key_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
+        [this.dbKey, nextKey]
+      );
       await db.query('UPDATE dcrypt_vault.meta SET value = $2 WHERE key = $1', [
         DB_KEY_SALT_META,
         salt,
@@ -548,6 +636,414 @@ export class Vault {
     this.dbKey = nextKey;
     await this.save();
   }
+
+  // ─── sealed drop-in items ─────────────────────────────────────────────────
+
+  async getVaultId(): Promise<string> {
+    const result = await this.database.query<{ value: string }>(
+      'SELECT value FROM dcrypt_vault.meta WHERE key = $1',
+      [VAULT_ID_META]
+    );
+    if (!result.rows.length) {
+      throw new Error('vault is missing its vault_id');
+    }
+    return result.rows[0].value;
+  }
+
+  async getSealPublicKey(): Promise<string> {
+    const result = await this.database.query<{ public_key: string }>(
+      'SELECT public_key FROM dcrypt_vault.vault_keys WHERE id = $1',
+      [SEAL_KEY_ID]
+    );
+    if (!result.rows.length) {
+      throw new Error('vault is missing its seal public key');
+    }
+    return result.rows[0].public_key;
+  }
+
+  async getPublicTarget(name?: string): Promise<VaultPublicTarget> {
+    const [vault_id, vault_pub] = await Promise.all([this.getVaultId(), this.getSealPublicKey()]);
+    return {
+      version: 1,
+      vault_id,
+      vault_pub,
+      ...(name ? { name } : {}),
+    };
+  }
+
+  private async revealSealIdentity(): Promise<Identity> {
+    const result = await this.database.query<{ sec: string }>(
+      'SELECT pgp_sym_decrypt(private_key_enc, $2) AS sec FROM dcrypt_vault.vault_keys WHERE id = $1',
+      [SEAL_KEY_ID, this.dbKey]
+    );
+    if (!result.rows.length) {
+      throw new Error('vault is missing its seal private key');
+    }
+    return identityFromString(result.rows[0].sec);
+  }
+
+  /** Rotates `vault_pub`/`vault_priv` inside the vault without changing the master password. */
+  async rotateSealKey(name?: string): Promise<VaultPublicTarget> {
+    const identity = generateIdentity();
+    let pub: string;
+    try {
+      pub = recipientToString(identity.publicKey);
+      const sec = identityToString(identity);
+      await this.database.query(
+        `INSERT INTO dcrypt_vault.vault_keys (id, public_key, private_key_enc)
+         VALUES ($1, $2, pgp_sym_encrypt($3, $4, 'compress-algo=1, cipher-algo=aes256'))
+         ON CONFLICT (id) DO UPDATE
+           SET public_key = EXCLUDED.public_key,
+               private_key_enc = EXCLUDED.private_key_enc,
+               created_at = now()`,
+        [SEAL_KEY_ID, pub, sec, this.dbKey]
+      );
+    } finally {
+      identity.privateKey.fill(0);
+    }
+    await this.save();
+    const vault_id = await this.getVaultId();
+    return { version: 1, vault_id, vault_pub: pub, ...(name ? { name } : {}) };
+  }
+
+  async getUnsignedDropPolicy(): Promise<UnsignedDropPolicy> {
+    const result = await this.database.query<{ value: string }>(
+      'SELECT value FROM dcrypt_vault.meta WHERE key = $1',
+      [UNSIGNED_POLICY_META]
+    );
+    const raw = result.rows[0]?.value;
+    return raw && VALID_UNSIGNED_POLICIES.has(raw) ? (raw as UnsignedDropPolicy) : 'inbox';
+  }
+
+  async setUnsignedDropPolicy(policy: UnsignedDropPolicy): Promise<void> {
+    if (!VALID_UNSIGNED_POLICIES.has(policy)) {
+      throw new Error(`invalid unsigned drop policy "${policy}"; expected inbox, approve, or reject`);
+    }
+    await this.database.query(
+      `INSERT INTO dcrypt_vault.meta (key, value) VALUES ($1, $2)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [UNSIGNED_POLICY_META, policy]
+    );
+  }
+
+  async addTrustedWriter(publicKey: string, label: string): Promise<TrustedWriter> {
+    const cleanLabel = label.trim();
+    if (!cleanLabel) throw new Error('trusted writer label is required');
+    const pubBytes = parseWriterPublicKey(publicKey);
+    const keyId = writerKeyId(pubBytes);
+    const formatted = formatWriterPublicKey(pubBytes);
+    const result = await this.database.query<{
+      id: string;
+      key_id: string;
+      label: string;
+      public_key: string;
+      created_at: string;
+    }>(
+      `INSERT INTO dcrypt_vault.trusted_writers (key_id, label, public_key)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (key_id) DO UPDATE SET label = EXCLUDED.label
+       RETURNING id, key_id, label, public_key, created_at`,
+      [keyId, cleanLabel, formatted]
+    );
+    const row = result.rows[0];
+    return {
+      id: row.id,
+      keyId: row.key_id,
+      label: row.label,
+      publicKey: row.public_key,
+      createdAt: row.created_at,
+    };
+  }
+
+  async listTrustedWriters(): Promise<TrustedWriter[]> {
+    const result = await this.database.query<{
+      id: string;
+      key_id: string;
+      label: string;
+      public_key: string;
+      created_at: string;
+    }>('SELECT id, key_id, label, public_key, created_at FROM dcrypt_vault.trusted_writers ORDER BY label, key_id');
+    return result.rows.map((row) => ({
+      id: row.id,
+      keyId: row.key_id,
+      label: row.label,
+      publicKey: row.public_key,
+      createdAt: row.created_at,
+    }));
+  }
+
+  async removeTrustedWriter(ref: string): Promise<boolean> {
+    const result = await this.database.query<{ id: string }>(
+      `DELETE FROM dcrypt_vault.trusted_writers
+       WHERE key_id = $1 OR label = $1 OR id::text = $1
+       RETURNING id`,
+      [ref]
+    );
+    return result.rows.length > 0;
+  }
+
+  private async isNonceSeen(nonce: string): Promise<boolean> {
+    const result = await this.database.query<{ nonce: string }>(
+      'SELECT nonce FROM dcrypt_vault.seen_nonces WHERE nonce = $1',
+      [nonce]
+    );
+    return result.rows.length > 0;
+  }
+
+  private async recordSeenNonce(nonce: string): Promise<void> {
+    await this.database.query(
+      'INSERT INTO dcrypt_vault.seen_nonces (nonce) VALUES ($1)',
+      [nonce]
+    );
+  }
+
+  /**
+   * Append-only promotion of a decrypted sealed item payload into normal vault items.
+   * Never silently overwrites or deletes an existing item: title collisions get a
+   * versioned suffix (`(drop 1)`, `(drop 2)`, ...).
+   */
+  private async promoteSealedPayload(
+    payload: SealedItemPayload,
+    extraTags: string[] = []
+  ): Promise<{ item: VaultItem; conflictRenamed: boolean }> {
+    const existing = await this.listItems();
+    const titles = new Set(existing.map((entry) => entry.title));
+    let title = payload.title;
+    let conflictRenamed = false;
+    if (titles.has(title)) {
+      conflictRenamed = true;
+      let suffix = 1;
+      while (titles.has(`${payload.title} (drop ${suffix})`)) suffix += 1;
+      title = `${payload.title} (drop ${suffix})`;
+    }
+
+    let folderId: string | undefined;
+    if (payload.folder) {
+      const folders = await this.listFolders();
+      const match = folders.find((f) => f.name.toLowerCase() === payload.folder!.toLowerCase());
+      folderId = match ? match.id : (await this.createFolder(payload.folder)).id;
+    }
+
+    const item = await this.createItem(payload.kind, title, folderId);
+    for (const field of payload.fields) {
+      const purpose = field.purpose ?? INFERRED_FIELD_PURPOSE[field.name.toLowerCase()] ?? 'text';
+      const concealed = field.concealed ?? field.name.toLowerCase() !== 'username';
+      await this.setField(item.id, field.name, purpose, field.value, concealed);
+    }
+    for (const url of payload.urls ?? []) {
+      await this.addUrl(item.id, url);
+    }
+    const allTags = new Set([...(payload.tags ?? []), ...extraTags]);
+    for (const tag of allTags) {
+      await this.tagItem(item.id, tag);
+    }
+    return { item, conflictRenamed };
+  }
+
+  /**
+   * Verifies and unseals a sealed item envelope:
+   * - Checks `vault_id` binding, anti-replay `seen_nonces`, AEAD integrity, and optional Ed25519 writer signature.
+   * - Trusted writers auto-absorb silently (append-only, never overwriting existing items).
+   * - Unsigned drops follow `unsigned_drop_policy` (`inbox` adds an `Inbox` tag, `approve` queues in `sealed_items`, `reject` rejects).
+   * - Unknown/revoked/invalid writer signatures are always rejected.
+   */
+  async absorbSealedItem(envelopeInput: SealedItemEnvelope): Promise<AbsorbResult> {
+    const envelope = assertValidEnvelope(envelopeInput);
+    const myVaultId = await this.getVaultId();
+    if (envelope.vault_id !== myVaultId) {
+      throw new SealedItemError(
+        `sealed item targets vault "${envelope.vault_id}", not "${myVaultId}"`,
+        'wrong_vault'
+      );
+    }
+
+    if (await this.isNonceSeen(envelope.nonce)) {
+      throw new SealedItemError(
+        `sealed item nonce "${envelope.nonce}" has already been processed (replay rejected)`,
+        'replay'
+      );
+    }
+
+    let trusted = false;
+    let writerLabel: string | null = null;
+    const hasSenderKey = envelope.sender_key_id !== undefined && envelope.sender_key_id !== '';
+    const hasSenderSig = envelope.sender_sig !== undefined && envelope.sender_sig !== '';
+
+    if (hasSenderKey || hasSenderSig) {
+      if (!hasSenderKey || !hasSenderSig) {
+        throw new SealedItemError(
+          'sealed item has incomplete sender signature metadata',
+          'unauthorized_writer'
+        );
+      }
+      const writerRow = await this.database.query<{ label: string; public_key: string }>(
+        'SELECT label, public_key FROM dcrypt_vault.trusted_writers WHERE key_id = $1',
+        [envelope.sender_key_id]
+      );
+      if (!writerRow.rows.length) {
+        throw new SealedItemError(
+          `writer key "${envelope.sender_key_id}" is not registered as a trusted writer`,
+          'unauthorized_writer'
+        );
+      }
+      const writer = writerRow.rows[0];
+      if (!verifyEnvelopeSignature(envelope, writer.public_key)) {
+        throw new SealedItemError(
+          `invalid signature from writer "${writer.label}" (${envelope.sender_key_id})`,
+          'invalid_signature'
+        );
+      }
+      trusted = true;
+      writerLabel = writer.label;
+    }
+
+    const identity = await this.revealSealIdentity();
+    let payload: SealedItemPayload;
+    try {
+      payload = openSealedItem(envelope, identity, myVaultId);
+    } finally {
+      identity.privateKey.fill(0);
+    }
+
+    if (!trusted) {
+      const policy = await this.getUnsignedDropPolicy();
+      if (policy === 'reject') {
+        throw new SealedItemError(
+          'unsigned sealed drops are rejected by this vault policy',
+          'unsigned_rejected'
+        );
+      }
+      if (policy === 'approve') {
+        await this.recordSeenNonce(envelope.nonce);
+        const inserted = await this.database.query<{ id: string }>(
+          `INSERT INTO dcrypt_vault.sealed_items (nonce, envelope_json, sender_key_id, status, created_at)
+           VALUES ($1, $2, $3, 'pending', $4)
+           RETURNING id`,
+          [envelope.nonce, JSON.stringify(envelope), envelope.sender_key_id ?? null, envelope.created_at]
+        );
+        return {
+          status: 'pending',
+          sealedItemId: inserted.rows[0].id,
+          nonce: envelope.nonce,
+          title: payload.title,
+          kind: payload.kind,
+        };
+      }
+      // policy === 'inbox'
+      await this.recordSeenNonce(envelope.nonce);
+      const { item, conflictRenamed } = await this.promoteSealedPayload(payload, ['Inbox']);
+      return {
+        status: 'absorbed',
+        item,
+        conflictRenamed,
+        trusted: false,
+        writerLabel: null,
+        nonce: envelope.nonce,
+      };
+    }
+
+    await this.recordSeenNonce(envelope.nonce);
+    const { item, conflictRenamed } = await this.promoteSealedPayload(payload);
+    return {
+      status: 'absorbed',
+      item,
+      conflictRenamed,
+      trusted: true,
+      writerLabel,
+      nonce: envelope.nonce,
+    };
+  }
+
+  /** Lists pending unsigned drops awaiting approval (metadata + field names only, never secret values). */
+  async listPendingSealedItems(): Promise<PendingSealedItem[]> {
+    const rows = await this.database.query<{
+      id: string;
+      nonce: string;
+      envelope_json: string;
+      sender_key_id: string | null;
+      status: string;
+      created_at: string;
+      received_at: string;
+    }>(
+      `SELECT id, nonce, envelope_json, sender_key_id, status, created_at, received_at
+       FROM dcrypt_vault.sealed_items
+       WHERE status = 'pending'
+       ORDER BY received_at ASC`
+    );
+    if (!rows.rows.length) return [];
+
+    const myVaultId = await this.getVaultId();
+    const identity = await this.revealSealIdentity();
+    try {
+      return rows.rows.map((row) => {
+        const envelope = assertValidEnvelope(JSON.parse(row.envelope_json));
+        const payload = openSealedItem(envelope, identity, myVaultId);
+        return {
+          id: row.id,
+          nonce: row.nonce,
+          senderKeyId: row.sender_key_id,
+          status: row.status,
+          createdAt: row.created_at,
+          receivedAt: row.received_at,
+          title: payload.title,
+          kind: payload.kind,
+          fieldNames: payload.fields.map((f) => f.name),
+          tags: payload.tags ?? [],
+          urls: payload.urls ?? [],
+        };
+      });
+    } finally {
+      identity.privateKey.fill(0);
+    }
+  }
+
+  async approvePendingSealedItem(
+    id: string
+  ): Promise<Extract<AbsorbResult, { status: 'absorbed' }>> {
+    const result = await this.database.query<{
+      id: string;
+      nonce: string;
+      envelope_json: string;
+    }>(
+      `SELECT id, nonce, envelope_json FROM dcrypt_vault.sealed_items
+       WHERE (id::text = $1 OR nonce = $1) AND status = 'pending'`,
+      [id]
+    );
+    if (!result.rows.length) {
+      throw new Error(`no pending sealed item "${id}"`);
+    }
+    const row = result.rows[0];
+    const myVaultId = await this.getVaultId();
+    const identity = await this.revealSealIdentity();
+    let payload: SealedItemPayload;
+    try {
+      payload = openSealedItem(assertValidEnvelope(JSON.parse(row.envelope_json)), identity, myVaultId);
+    } finally {
+      identity.privateKey.fill(0);
+    }
+    const { item, conflictRenamed } = await this.promoteSealedPayload(payload, ['Inbox']);
+    await this.database.query('DELETE FROM dcrypt_vault.sealed_items WHERE id = $1', [row.id]);
+    return {
+      status: 'absorbed',
+      item,
+      conflictRenamed,
+      trusted: false,
+      writerLabel: null,
+      nonce: row.nonce,
+    };
+  }
+
+  async rejectPendingSealedItem(id: string): Promise<void> {
+    const result = await this.database.query<{ id: string }>(
+      `DELETE FROM dcrypt_vault.sealed_items
+       WHERE (id::text = $1 OR nonce = $1) AND status = 'pending'
+       RETURNING id`,
+      [id]
+    );
+    if (!result.rows.length) {
+      throw new Error(`no pending sealed item "${id}"`);
+    }
+  }
 }
 
 /** Mirrors `deploy/schemas/dcrypt_vault/account_types.sql`; see ensureSchema. */
@@ -555,6 +1051,36 @@ const ADDED_ENUM_VALUES: readonly string[] = [
   "ALTER TYPE dcrypt_vault.item_kind ADD VALUE IF NOT EXISTS 'account'",
   "ALTER TYPE dcrypt_vault.item_kind ADD VALUE IF NOT EXISTS 'api_key'",
   "ALTER TYPE dcrypt_vault.field_purpose ADD VALUE IF NOT EXISTS 'token'",
+];
+
+/** Mirrors `deploy/schemas/dcrypt_vault/tables/sealed_items.sql`; see ensureSchema. */
+const ADDED_TABLES: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS dcrypt_vault.vault_keys (
+    id text PRIMARY KEY,
+    public_key text NOT NULL,
+    private_key_enc bytea NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS dcrypt_vault.trusted_writers (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    key_id text NOT NULL UNIQUE,
+    label text NOT NULL,
+    public_key text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS dcrypt_vault.seen_nonces (
+    nonce text PRIMARY KEY,
+    seen_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE TABLE IF NOT EXISTS dcrypt_vault.sealed_items (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    nonce text NOT NULL UNIQUE,
+    envelope_json text NOT NULL,
+    sender_key_id text,
+    status text NOT NULL DEFAULT 'pending',
+    created_at timestamptz NOT NULL,
+    received_at timestamptz NOT NULL DEFAULT now()
+  )`,
 ];
 
 interface CopySpec {
@@ -617,6 +1143,27 @@ const COPY_ORDER: CopySpec[] = [
   {
     table: 'audit_log',
     columns: ['id', 'item_id', 'field_name', 'action', 'occurred_at'],
+  },
+  {
+    table: 'vault_keys',
+    columns: ['id', 'public_key', 'private_key_enc', 'created_at'],
+    binary: ['private_key_enc'],
+    onConflict: '(id) DO UPDATE SET public_key = EXCLUDED.public_key, private_key_enc = EXCLUDED.private_key_enc, created_at = EXCLUDED.created_at',
+  },
+  {
+    table: 'trusted_writers',
+    columns: ['id', 'key_id', 'label', 'public_key', 'created_at'],
+    onConflict: '(key_id) DO NOTHING',
+  },
+  {
+    table: 'seen_nonces',
+    columns: ['nonce', 'seen_at'],
+    onConflict: '(nonce) DO NOTHING',
+  },
+  {
+    table: 'sealed_items',
+    columns: ['id', 'nonce', 'envelope_json', 'sender_key_id', 'status', 'created_at', 'received_at'],
+    onConflict: '(nonce) DO NOTHING',
   },
 ];
 

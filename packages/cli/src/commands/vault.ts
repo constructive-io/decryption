@@ -18,6 +18,15 @@ import { emit, readInput, writeOutput } from '../utils/io';
 import { resolvePassphrase } from '../utils/passphrase';
 import { readStoredIdentity, vaultFile } from '../utils/stash';
 import { inStore, openVaultNamed, secretsFrom, unlockSlot, vaultName, vaultStore } from '../utils/vaults';
+import {
+  dropCommand,
+  ingestCommand,
+  pendingCommand,
+  pubkeyCommand,
+  rotateSealKeyCommand,
+  sealPolicyCommand,
+  writersCommand,
+} from './seal';
 
 export const vaultUsage = `
 Vault Command:
@@ -54,6 +63,13 @@ Subcommands:
   totp <title>            Print the current one-time code for an item
   export                  Export items as JSON ("--format csv" for CSV)
   import                  Import items from a JSON export ("--from csv|bitwarden")
+  pubkey                  Print or export this vault's write-only public key target
+  drop [<title>]          Seal & drop item(s) into the vault without the master password
+  ingest [<file>]         Ingest portable sealed packet(s) from "dcrypt seal"
+  writers <cmd>           Manage trusted Ed25519 writer keys (keygen|list|add|rm)
+  seal-policy [mode]      Get or set unsigned drop policy (inbox|approve|reject)
+  rotate-seal-key         Rotate the vault's write-only seal keypair
+  pending <cmd>           Review pending unsigned drops (list|approve|reject)
 
 Options:
   --vault <name>          The vault to work on (default: personal, or DCRYPT_VAULT)
@@ -569,5 +585,12 @@ export const vaultCommand = async (argv: ParsedArgs, prompter: Inquirerer): Prom
       totp,
       export: exportCommand,
       import: importCommand,
+      pubkey: pubkeyCommand,
+      drop: dropCommand,
+      ingest: ingestCommand,
+      writers: (subArgv, subPrompter) => writersCommand(subArgv, subPrompter, vaultUsage),
+      'seal-policy': sealPolicyCommand,
+      'rotate-seal-key': rotateSealKeyCommand,
+      pending: (subArgv, subPrompter) => pendingCommand(subArgv, subPrompter, vaultUsage),
     },
   });

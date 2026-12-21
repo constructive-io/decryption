@@ -25,6 +25,13 @@ import {
   VaultSlot,
   withSlot,
 } from './locks';
+import {
+  assertValidEnvelope,
+  parseVaultTarget,
+  SealedItemEnvelope,
+  SealedItemError,
+} from './sealed';
+import { DrainReport, VaultPublicTarget } from './types';
 import { Vault } from './vault';
 
 /** The vault that exists without being created, and that other vaults can follow. */
@@ -143,6 +150,125 @@ export class VaultStore {
 
   lockFile(name: string): string {
     return join(this.vaultsDir, `${VaultStore.assertName(name)}.lock.json`);
+  }
+
+  /** Unencrypted write-only public metadata (`vault_id` + `vault_pub`) for dropping sealed items. */
+  pubFile(name: string = DEFAULT_VAULT): string {
+    return name === DEFAULT_VAULT
+      ? join(this.options.dir, 'vault.pub.json')
+      : join(this.vaultsDir, `${VaultStore.assertName(name)}.pub.json`);
+  }
+
+  /** Directory where sealed item envelopes wait until the vault is unlocked or live-watched. */
+  dropboxDir(name: string = DEFAULT_VAULT): string {
+    const safe = name === DEFAULT_VAULT ? DEFAULT_VAULT : VaultStore.assertName(name);
+    return join(this.options.dir, 'sealed', safe);
+  }
+
+  readPublicTarget(name: string = DEFAULT_VAULT): VaultPublicTarget | null {
+    const file = this.pubFile(name);
+    if (!existsSync(file)) return null;
+    try {
+      return parseVaultTarget(readFileSync(file, 'utf8'));
+    } catch {
+      throw new VaultStoreError(`vault "${name}" public key file is corrupt`, 'corrupt');
+    }
+  }
+
+  writePublicTarget(name: string, target: VaultPublicTarget): void {
+    const file = this.pubFile(name);
+    mkdirSync(dirname(file), { recursive: true });
+    const data: VaultPublicTarget = {
+      version: 1,
+      vault_id: target.vault_id,
+      vault_pub: target.vault_pub,
+      name,
+    };
+    const tmp = `${file}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { mode: 0o600 });
+    renameSync(tmp, file);
+  }
+
+  /**
+   * Drops a sealed item envelope into the vault's on-disk queue without needing the master password
+   * or an open Desktop process.
+   */
+  dropSealed(name: string, envelopeInput: SealedItemEnvelope): string {
+    const envelope = assertValidEnvelope(envelopeInput);
+    const known = this.readPublicTarget(name);
+    if (known && envelope.vault_id !== known.vault_id) {
+      throw new VaultStoreError(
+        `sealed item targets vault "${envelope.vault_id}", not "${name}" (${known.vault_id})`,
+        'usage'
+      );
+    }
+    const dir = this.dropboxDir(name);
+    mkdirSync(dir, { recursive: true });
+    const safeNonce = envelope.nonce.replace(/[^0-9a-f]/gi, '');
+    const target = join(dir, `${Date.now()}-${safeNonce}.sealed.json`);
+    const tmp = `${target}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(envelope, null, 2) + '\n', { mode: 0o600 });
+    renameSync(tmp, target);
+    return target;
+  }
+
+  /** Pending `.sealed.json` files currently waiting in the vault's dropbox directory. */
+  listDropped(name: string = DEFAULT_VAULT): string[] {
+    const dir = this.dropboxDir(name);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir)
+      .filter((entry) => entry.endsWith('.sealed.json'))
+      .sort()
+      .map((entry) => join(dir, entry));
+  }
+
+  /**
+   * Unseals and absorbs every pending envelope in `dropboxDir(name)` into an already-open vault.
+   * Invalid, tampered, replayed, or unauthorized envelopes are moved to `rejected/` and reported.
+   */
+  async drainDropbox(name: string, vault: Vault): Promise<DrainReport> {
+    this.writePublicTarget(name, await vault.getPublicTarget(name));
+    const report: DrainReport = { absorbed: [], pending: [], rejected: [] };
+    const files = this.listDropped(name);
+    if (!files.length) return report;
+
+    for (const file of files) {
+      let envelope: SealedItemEnvelope;
+      try {
+        envelope = assertValidEnvelope(JSON.parse(readFileSync(file, 'utf8')));
+      } catch (error) {
+        const code = error instanceof SealedItemError ? error.code : 'invalid_envelope';
+        const message = error instanceof Error ? error.message : String(error);
+        this.quarantineDropped(name, file);
+        report.rejected.push({ file, code, error: message });
+        continue;
+      }
+
+      try {
+        const result = await vault.absorbSealedItem(envelope);
+        if (result.status === 'absorbed') report.absorbed.push(result);
+        else report.pending.push(result);
+        rmSync(file, { force: true });
+      } catch (error) {
+        const code = error instanceof SealedItemError ? error.code : 'error';
+        const message = error instanceof Error ? error.message : String(error);
+        this.quarantineDropped(name, file);
+        report.rejected.push({ file, code, error: message });
+      }
+    }
+
+    if (report.absorbed.length > 0 || report.pending.length > 0) {
+      await vault.save();
+    }
+    return report;
+  }
+
+  private quarantineDropped(name: string, file: string): void {
+    if (!existsSync(file)) return;
+    const rejectedDir = join(this.dropboxDir(name), 'rejected');
+    mkdirSync(rejectedDir, { recursive: true });
+    const base = file.split(/[/\\]/).pop() ?? `${Date.now()}.sealed.json`;
+    renameSync(file, join(rejectedDir, base));
   }
 
   exists(name: string): boolean {
@@ -274,13 +400,15 @@ export class VaultStore {
     return { secret, kdf: VAULT_KEY_KDF, lock, via };
   }
 
-  openUnlocked(name: string, unlocked: Pick<Unlocked, 'secret' | 'kdf'>): Promise<Vault> {
-    return Vault.open({
+  async openUnlocked(name: string, unlocked: Pick<Unlocked, 'secret' | 'kdf'>): Promise<Vault> {
+    const vault = await Vault.open({
       file: this.file(name),
       passphrase: unlocked.secret,
       modulePath: this.options.modulePath,
       kdf: unlocked.kdf,
     });
+    await this.drainDropbox(name, vault);
+    return vault;
   }
 
   /** Opens the vault `name`. Only the personal vault is created by being opened. */
@@ -464,6 +592,8 @@ export class VaultStore {
     if (this.options.borrow?.(name)) throw new VaultStoreError(`lock vault "${name}" first`);
     rmSync(this.file(name), { force: true });
     rmSync(this.lockFile(name), { force: true });
+    rmSync(this.pubFile(name), { force: true });
+    rmSync(this.dropboxDir(name), { recursive: true, force: true });
   }
 
   hasRecovery(name: string): boolean {

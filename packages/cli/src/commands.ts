@@ -11,6 +11,7 @@ import { keysCommand } from './commands/keys';
 import { passkeyCommand } from './commands/passkey';
 import { passphraseCommand } from './commands/passphrase';
 import { saltCommand } from './commands/salt';
+import { sealCommand } from './commands/seal';
 import { secretsCommand } from './commands/secrets';
 import { shamirCommand } from './commands/shamir';
 import { vaultCommand } from './commands/vault';
@@ -39,6 +40,7 @@ Commands:
   keys                    Manage your X25519 identity
   secrets                 Team secrets files (.env generation, recipients, rekeying)
   vault                   The local encrypted vault, shared with the desktop app
+  seal                    Seal item(s) to a vault's write-only public key for cross-machine drop
   account                 Constructive accounts and API keys, stored in the vault
   passkey                 Passkeys held in the vault; dcrypt signs for the site
   keychain                Store named secrets locally, always encrypted
@@ -75,6 +77,7 @@ export const createCommandMap = (): Record<string, Handler> => ({
   keys: keysCommand,
   secrets: secretsCommand,
   vault: vaultCommand,
+  seal: sealCommand,
   account: accountCommand,
   passkey: passkeyCommand,
   keychain: keychainCommand,

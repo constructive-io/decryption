@@ -109,6 +109,11 @@ app.whenReady().then(() => {
   });
 
   registerIpc(service);
+  service.onSealedAbsorbed((event) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(CHANNELS.sealedAbsorbedEvent, event);
+    }
+  });
   buildMenu(service, () => mainWindow, () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(CHANNELS.lockedEvent);

@@ -1,12 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-import { CHANNELS, DcryptApi } from '../shared/api';
+import { CHANNELS, DcryptApi, SealedAbsorbedEvent } from '../shared/api';
 
 const invoke = <T>(channel: string, ...args: unknown[]): Promise<T> =>
   ipcRenderer.invoke(channel, ...args) as Promise<T>;
 
 const api: DcryptApi & {
   onLocked(listener: () => void): () => void;
+  onSealedAbsorbed(listener: (event: SealedAbsorbedEvent) => void): () => void;
   onSystemThemeChange(listener: (dark: boolean) => void): () => void;
 } = {
   vault: {
@@ -127,6 +128,24 @@ const api: DcryptApi & {
   },
   theme: {
     getSystemDark: () => invoke(CHANNELS.themeGetSystemDark),
+  },
+  sealed: {
+    pubkey: (name) => invoke(CHANNELS.sealedPubkey, name),
+    policy: () => invoke(CHANNELS.sealedPolicy),
+    setPolicy: (policy) => invoke(CHANNELS.sealedSetPolicy, policy),
+    writers: () => invoke(CHANNELS.sealedWriters),
+    addWriter: (publicKey, label) => invoke(CHANNELS.sealedAddWriter, publicKey, label),
+    removeWriter: (ref) => invoke(CHANNELS.sealedRemoveWriter, ref),
+    pending: () => invoke(CHANNELS.sealedPending),
+    approve: (id) => invoke(CHANNELS.sealedApprove, id),
+    reject: (id) => invoke(CHANNELS.sealedReject, id),
+    rotateKey: () => invoke(CHANNELS.sealedRotateKey),
+    drain: () => invoke(CHANNELS.sealedDrain),
+  },
+  onSealedAbsorbed: (listener) => {
+    const wrapped = (_event: unknown, payload: SealedAbsorbedEvent) => listener(payload);
+    ipcRenderer.on(CHANNELS.sealedAbsorbedEvent, wrapped);
+    return () => ipcRenderer.removeListener(CHANNELS.sealedAbsorbedEvent, wrapped);
   },
   onSystemThemeChange: (listener) => {
     const wrapped = (_event: unknown, dark: boolean) => listener(dark);
