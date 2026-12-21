@@ -200,8 +200,11 @@ const parsePayloadsFromArgs = (argv: ParsedArgs): SealedItemPayload[] => {
   const value = readInput(newArgv);
 
   const fields: SealedItemField[] = [];
-  if (typeof newArgv.username === 'string' && newArgv.username.length) {
-    fields.push({ name: 'username', purpose: 'username', value: newArgv.username, concealed: false });
+  if (
+    (typeof newArgv.username === 'string' && newArgv.username.length) ||
+    typeof newArgv.username === 'number'
+  ) {
+    fields.push({ name: 'username', purpose: 'username', value: String(newArgv.username), concealed: false });
   }
   fields.push({
     name: fieldName,
