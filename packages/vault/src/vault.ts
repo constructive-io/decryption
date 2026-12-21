@@ -32,6 +32,7 @@ import {
   SealedItemEnvelope,
   SealedItemError,
   SealedItemPayload,
+  sealItem,
   verifyEnvelopeSignature,
   writerKeyId,
 } from './sealed';
@@ -684,11 +685,33 @@ export class Vault {
 
   /** Rotates `vault_pub`/`vault_priv` inside the vault without changing the master password. */
   async rotateSealKey(name?: string): Promise<VaultPublicTarget> {
+    const vault_id = await this.getVaultId();
+    const oldIdentity = await this.getSealIdentity();
     const identity = generateIdentity();
     let pub: string;
     try {
       pub = recipientToString(identity.publicKey);
       const sec = identityToString(identity);
+      const newTarget: VaultPublicTarget = { version: 1, vault_id, vault_pub: pub };
+
+      // Re-seal any pending drops under the new key so rotation never strands awaiting approvals
+      const pendingRows = await this.database.query<{ id: string; envelope_json: string }>(
+        `SELECT id, envelope_json FROM dcrypt_vault.sealed_items WHERE status = 'pending'`
+      );
+      for (const row of pendingRows.rows) {
+        const oldEnv = assertValidEnvelope(JSON.parse(row.envelope_json));
+        const payload = openSealedItem(oldEnv, oldIdentity, vault_id);
+        const rewrapped = sealItem(payload, newTarget, {
+          itemId: oldEnv.item_id,
+          nonce: oldEnv.nonce,
+          createdAt: oldEnv.created_at,
+        });
+        await this.database.query(
+          'UPDATE dcrypt_vault.sealed_items SET envelope_json = $2 WHERE id = $1',
+          [row.id, JSON.stringify(rewrapped)]
+        );
+      }
+
       await this.database.query(
         `INSERT INTO dcrypt_vault.vault_keys (id, public_key, private_key_enc)
          VALUES ($1, $2, pgp_sym_encrypt($3, $4, 'compress-algo=1, cipher-algo=aes256'))
@@ -699,10 +722,10 @@ export class Vault {
         [SEAL_KEY_ID, pub, sec, this.dbKey]
       );
     } finally {
+      oldIdentity.privateKey.fill(0);
       identity.privateKey.fill(0);
     }
     await this.save();
-    const vault_id = await this.getVaultId();
     return { version: 1, vault_id, vault_pub: pub, ...(name ? { name } : {}) };
   }
 
