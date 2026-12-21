@@ -103,20 +103,19 @@ interface RawItemInput {
   folder?: string;
 }
 
-const VALID_PURPOSES = new Set<string>([
-  'text',
-  'password',
+const VALID_PURPOSES = new Set<FieldPurpose>([
   'username',
-  'seed',
+  'password',
+  'totp_seed',
+  'mnemonic',
   'private_key',
+  'text',
+  'url',
   'token',
-  'totp_secret',
-  'note',
-  'file',
 ]);
 
 const normalizePurpose = (purpose: string | undefined, fieldName: string): FieldPurpose => {
-  if (purpose && VALID_PURPOSES.has(purpose)) return purpose as FieldPurpose;
+  if (purpose && VALID_PURPOSES.has(purpose as FieldPurpose)) return purpose as FieldPurpose;
   if (purpose && FIELD_PURPOSE[purpose.toLowerCase()]) return FIELD_PURPOSE[purpose.toLowerCase()];
   return FIELD_PURPOSE[fieldName.toLowerCase()] ?? 'text';
 };
