@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.4",
-    "@pgpmjs/pglite-adapter": "^0.1.1",
+    "@pgpmjs/pglite-adapter": "^1.21.24",
     "makage": "^0.3.0",
     "pglite-test": "^0.2.2",
     "ts-jest": "^29.4.6",

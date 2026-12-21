@@ -1,6 +1,6 @@
 {
   "name": "dcrypt-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "productName": "Decryption by Constructive",
   "description": "Local-only encrypted vault desktop app: passwords, secrets, one-time codes and offline crypto tools",

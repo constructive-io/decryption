@@ -45,10 +45,10 @@
     "@decryption/secrets": "workspace:*",
     "@decryption/shamir": "workspace:*",
     "@electric-sql/pglite": "^0.5.4",
-    "@pgpmjs/core": "^6.34.0",
-    "@pgpmjs/env": "^2.30.2",
-    "@pgpmjs/pglite-adapter": "^0.1.5",
-    "pg-cache": "^3.16.2"
+    "@pgpmjs/core": "^7.37.1",
+    "@pgpmjs/env": "^2.49.10",
+    "@pgpmjs/pglite-adapter": "^1.21.24",
+    "pg-cache": "^3.31.10"
   },
   "devDependencies": {
     "makage": "0.3.0"
