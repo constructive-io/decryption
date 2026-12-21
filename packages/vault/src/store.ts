@@ -232,6 +232,7 @@ export class VaultStore {
     const files = this.listDropped(name);
     if (!files.length) return report;
 
+    const consumed: string[] = [];
     for (const file of files) {
       let envelope: SealedItemEnvelope;
       try {
@@ -248,7 +249,7 @@ export class VaultStore {
         const result = await vault.absorbSealedItem(envelope);
         if (result.status === 'absorbed') report.absorbed.push(result);
         else report.pending.push(result);
-        rmSync(file, { force: true });
+        consumed.push(file);
       } catch (error) {
         const code = error instanceof SealedItemError ? error.code : 'error';
         const message = error instanceof Error ? error.message : String(error);
@@ -257,8 +258,11 @@ export class VaultStore {
       }
     }
 
-    if (report.absorbed.length > 0 || report.pending.length > 0) {
+    if (consumed.length > 0) {
       await vault.save();
+      for (const file of consumed) {
+        rmSync(file, { force: true });
+      }
     }
     return report;
   }
