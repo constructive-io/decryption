@@ -198,7 +198,7 @@ const parsePayloadsFromArgs = (argv: ParsedArgs): SealedItemPayload[] => {
   const preset = DEFAULT_FIELD[kind] ?? { name: 'value', purpose: 'text' as FieldPurpose };
   const fieldName = typeof newArgv.field === 'string' ? newArgv.field : preset.name;
   const purpose = FIELD_PURPOSE[fieldName.toLowerCase()] ?? preset.purpose;
-  const value = readInput(newArgv).trim();
+  const value = readInput(newArgv);
 
   const fields: SealedItemField[] = [];
   if (typeof newArgv.username === 'string' && newArgv.username.length) {
