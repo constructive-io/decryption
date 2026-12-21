@@ -8,9 +8,13 @@ import type {
   AuditEntry,
   FieldPurpose,
   ItemKind,
+  PendingSealedItem,
+  TrustedWriter,
+  UnsignedDropPolicy,
   VaultFieldMeta,
   VaultFolder,
   VaultItem,
+  VaultPublicTarget,
   VaultTag,
 } from '@decryption/vault';
 
@@ -20,13 +24,29 @@ export type {
   AuditEntry,
   FieldPurpose,
   ItemKind,
+  PendingSealedItem,
   PrincipalRecord,
   StepUpProof,
+  TrustedWriter,
+  UnsignedDropPolicy,
   VaultFieldMeta,
   VaultFolder,
   VaultItem,
+  VaultPublicTarget,
   VaultTag,
 };
+
+export interface SealedPubkeyInfo {
+  vault_id: string;
+  vault_pub: string;
+  target: string;
+}
+
+export interface SealedAbsorbedEvent {
+  vault: string;
+  absorbed: number;
+  pending: number;
+}
 
 export interface VaultStatus {
   exists: boolean;
@@ -300,6 +320,19 @@ export interface DcryptApi {
   theme: {
     getSystemDark(): Promise<boolean>;
   };
+  sealed: {
+    pubkey(name?: string): Promise<SealedPubkeyInfo>;
+    policy(): Promise<UnsignedDropPolicy>;
+    setPolicy(policy: UnsignedDropPolicy): Promise<void>;
+    writers(): Promise<TrustedWriter[]>;
+    addWriter(publicKey: string, label: string): Promise<TrustedWriter>;
+    removeWriter(ref: string): Promise<boolean>;
+    pending(): Promise<PendingSealedItem[]>;
+    approve(id: string): Promise<VaultItem>;
+    reject(id: string): Promise<void>;
+    rotateKey(): Promise<SealedPubkeyInfo>;
+    drain(): Promise<{ absorbed: number; pending: number; rejected: number }>;
+  };
 }
 
 export const CHANNELS = {
@@ -383,6 +416,18 @@ export const CHANNELS = {
   clipboardCopy: 'clipboard:copy',
   iconsLookup: 'icons:lookup',
   lockedEvent: 'vault:locked-event',
+  sealedAbsorbedEvent: 'vault:sealed-absorbed-event',
+  sealedPubkey: 'sealed:pubkey',
+  sealedPolicy: 'sealed:policy',
+  sealedSetPolicy: 'sealed:set-policy',
+  sealedWriters: 'sealed:writers',
+  sealedAddWriter: 'sealed:add-writer',
+  sealedRemoveWriter: 'sealed:remove-writer',
+  sealedPending: 'sealed:pending',
+  sealedApprove: 'sealed:approve',
+  sealedReject: 'sealed:reject',
+  sealedRotateKey: 'sealed:rotate-key',
+  sealedDrain: 'sealed:drain',
   themeGetSystemDark: 'theme:get-system-dark',
   themeSystemChanged: 'theme:system-changed',
 } as const;

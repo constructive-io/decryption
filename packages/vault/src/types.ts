@@ -63,3 +63,63 @@ export interface TotpOptions {
   period?: number;
   digits?: number;
 }
+
+export type UnsignedDropPolicy = 'inbox' | 'approve' | 'reject';
+
+export interface VaultPublicTarget {
+  version: 1;
+  vault_id: string;
+  vault_pub: string;
+  name?: string;
+}
+
+export interface TrustedWriter {
+  id: string;
+  keyId: string;
+  label: string;
+  publicKey: string;
+  createdAt: string;
+}
+
+export interface PendingSealedItem {
+  id: string;
+  nonce: string;
+  senderKeyId: string | null;
+  status: string;
+  createdAt: string;
+  receivedAt: string;
+  title: string;
+  kind: ItemKind;
+  fieldNames: string[];
+  tags: string[];
+  urls: string[];
+}
+
+export type AbsorbResult =
+  | {
+      status: 'absorbed';
+      item: VaultItem;
+      conflictRenamed: boolean;
+      trusted: boolean;
+      writerLabel: string | null;
+      nonce: string;
+    }
+  | {
+      status: 'pending';
+      sealedItemId: string;
+      nonce: string;
+      title: string;
+      kind: ItemKind;
+    };
+
+export interface DrainRejectedEntry {
+  file: string;
+  code: string;
+  error: string;
+}
+
+export interface DrainReport {
+  absorbed: Extract<AbsorbResult, { status: 'absorbed' }>[];
+  pending: Extract<AbsorbResult, { status: 'pending' }>[];
+  rejected: DrainRejectedEntry[];
+}

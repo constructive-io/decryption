@@ -465,6 +465,9 @@ importers:
       "@decryption/core":
         specifier: workspace:*
         version: link:../core/dist
+      "@decryption/curves":
+        specifier: workspace:*
+        version: link:../curves/dist
       "@decryption/hashes":
         specifier: workspace:*
         version: link:../hashes/dist

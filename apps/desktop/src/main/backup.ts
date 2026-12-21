@@ -88,8 +88,8 @@ export const restoreVault = async (
     if (replaced) await fs.rename(kept, target).catch(() => undefined);
     throw err;
   }
-  // the restored vault may well have a different password than the one this
-  // machine remembers, and a remembered password that fails is a dead end
+  // the restored vault may well have a different password and seal key than the one replaced
+  await fs.rm(service.store.pubFile(), { force: true }).catch(() => undefined);
   await forgetUnlockKey();
   return { path: chosen, replaced: replaced ? kept : null };
 };

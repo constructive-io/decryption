@@ -39,6 +39,7 @@
   ],
   "dependencies": {
     "@decryption/core": "workspace:*",
+    "@decryption/curves": "workspace:*",
     "@decryption/hashes": "workspace:*",
     "@decryption/keys": "workspace:*",
     "@decryption/secrets": "workspace:*",

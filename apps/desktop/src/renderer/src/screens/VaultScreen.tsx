@@ -81,6 +81,20 @@ export const VaultScreen = ({
   }, [refresh]);
 
   useEffect(() => {
+    if (!dcrypt.onSealedAbsorbed) return;
+    return dcrypt.onSealedAbsorbed((event) => {
+      if (event.vault !== vaultName) return;
+      if (event.absorbed > 0) {
+        toast.success(`Absorbed ${event.absorbed} sealed item${event.absorbed === 1 ? '' : 's'}`);
+        void refresh();
+      }
+      if (event.pending > 0) {
+        toast.info(`${event.pending} sealed item${event.pending === 1 ? '' : 's'} awaiting approval`);
+      }
+    });
+  }, [vaultName, refresh]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();

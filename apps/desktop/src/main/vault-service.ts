@@ -1,6 +1,8 @@
 import { generateIdentity, Identity } from '@decryption/keys';
 import {
   DEFAULT_VAULT,
+  DrainReport,
+  formatVaultTarget,
   Holder,
   openIdentity,
   sealIdentity,
@@ -12,10 +14,25 @@ import {
 } from '@decryption/vault';
 import { appstash, resolve } from 'appstash';
 import { randomBytes } from 'crypto';
-import { existsSync, mkdirSync, promises as fs, readFileSync, writeFileSync } from 'fs';
+import {
+  existsSync,
+  FSWatcher,
+  mkdirSync,
+  promises as fs,
+  readFileSync,
+  watch,
+  writeFileSync,
+} from 'fs';
 import * as path from 'path';
 
-import type { RebuildReport, TotpEntry, VaultInfo, VaultStatus } from '../shared/api';
+import type {
+  RebuildReport,
+  SealedAbsorbedEvent,
+  SealedPubkeyInfo,
+  TotpEntry,
+  VaultInfo,
+  VaultStatus,
+} from '../shared/api';
 
 const APP_NAME = 'dcrypt';
 
@@ -68,6 +85,120 @@ export class VaultService {
   private saveTimer: NodeJS.Timeout | null = null;
   /** In-flight lock, so an unlock racing a pending flush waits for it. */
   private locking: Promise<void> | null = null;
+  /** Live dropbox watchers for open vaults, by vault name. */
+  private readonly dropboxWatchers = new Map<string, FSWatcher>();
+  private readonly dropboxTimers = new Map<string, NodeJS.Timeout>();
+  private readonly draining = new Map<string, Promise<DrainReport>>();
+  private readonly sealedListeners = new Set<(event: SealedAbsorbedEvent) => void>();
+
+  onSealedAbsorbed(listener: (event: SealedAbsorbedEvent) => void): () => void {
+    this.sealedListeners.add(listener);
+    return () => this.sealedListeners.delete(listener);
+  }
+
+  private emitSealedAbsorbed(event: SealedAbsorbedEvent): void {
+    for (const listener of this.sealedListeners) {
+      listener(event);
+    }
+  }
+
+  private startWatchingDropbox(name: string): void {
+    if (this.dropboxWatchers.has(name)) return;
+    const dir = this.store.dropboxDir(name);
+    mkdirSync(dir, { recursive: true });
+    try {
+      const watcher = watch(dir, (_eventType, filename) => {
+        if (filename && !filename.toString().endsWith('.sealed.json')) return;
+        const existing = this.dropboxTimers.get(name);
+        if (existing) clearTimeout(existing);
+        const timer = setTimeout(() => {
+          this.dropboxTimers.delete(name);
+          void this.drainSealed(name).catch(() => undefined);
+        }, 100);
+        this.dropboxTimers.set(name, timer);
+      });
+      watcher.on('error', () => {
+        this.stopWatchingDropbox(name);
+      });
+      this.dropboxWatchers.set(name, watcher);
+    } catch {
+      // fs.watch may be unavailable on some filesystems; unlock-time drain still runs
+    }
+  }
+
+  private stopWatchingDropbox(name: string): void {
+    const timer = this.dropboxTimers.get(name);
+    if (timer) {
+      clearTimeout(timer);
+      this.dropboxTimers.delete(name);
+    }
+    const watcher = this.dropboxWatchers.get(name);
+    if (watcher) {
+      watcher.close();
+      this.dropboxWatchers.delete(name);
+    }
+  }
+
+  private stopAllDropboxWatchers(): void {
+    for (const name of [...this.dropboxWatchers.keys()]) {
+      this.stopWatchingDropbox(name);
+    }
+  }
+
+  /** Drains any pending `.sealed.json` envelopes for an open vault, serialized per vault. */
+  async drainSealed(name: string = this.active): Promise<DrainReport> {
+    const inflight = this.draining.get(name);
+    if (inflight) return inflight;
+    const vault = this.opened(name);
+    if (!vault) return { absorbed: [], pending: [], rejected: [] };
+    const promise = this.store
+      .drainDropbox(name, vault)
+      .then((report) => {
+        if (report.absorbed.length > 0 || report.pending.length > 0) {
+          this.emitSealedAbsorbed({
+            vault: name,
+            absorbed: report.absorbed.length,
+            pending: report.pending.length,
+          });
+        }
+        return report;
+      })
+      .finally(() => {
+        this.draining.delete(name);
+      });
+    this.draining.set(name, promise);
+    return promise;
+  }
+
+  async sealedPubkey(name?: string): Promise<SealedPubkeyInfo> {
+    const targetName = name ?? this.active;
+    const openVault = this.opened(targetName);
+    const target = openVault
+      ? await openVault.getPublicTarget(targetName)
+      : this.store.readPublicTarget(targetName);
+    if (!target) {
+      throw new Error(`no seal public key available for vault "${targetName}"`);
+    }
+    if (openVault) {
+      this.store.writePublicTarget(targetName, target);
+    }
+    return {
+      vault_id: target.vault_id,
+      vault_pub: target.vault_pub,
+      target: formatVaultTarget(target),
+    };
+  }
+
+  async rotateSealKey(): Promise<SealedPubkeyInfo> {
+    const vault = this.current();
+    const target = await vault.rotateSealKey(this.active);
+    this.store.writePublicTarget(this.active, target);
+    return {
+      vault_id: target.vault_id,
+      vault_pub: target.vault_pub,
+      target: formatVaultTarget(target),
+    };
+  }
 
   /** Reads the files the CLI reads; an open vault is lent out, never opened twice. */
   readonly store = new VaultStore({
@@ -110,9 +241,12 @@ export class VaultService {
       modulePath: vaultModulePath(),
       kdf: 'moderate',
     });
+    await this.drainSealed(DEFAULT_VAULT);
+    this.startWatchingDropbox(DEFAULT_VAULT);
   }
 
   async lock(): Promise<void> {
+    this.stopAllDropboxWatchers();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -258,6 +392,7 @@ export class VaultService {
         throw new Error('vault is locked');
       }
       this.others.set(name, vault);
+      this.startWatchingDropbox(name);
     }
     this.active = name;
   }
@@ -265,6 +400,7 @@ export class VaultService {
   /** Saves and closes one vault, e.g. before it is encrypted again under a new key. */
   async close(name: string): Promise<void> {
     if (name === DEFAULT_VAULT) throw new Error('lock Decryption to close the personal vault');
+    this.stopWatchingDropbox(name);
     const vault = this.others.get(name);
     this.others.delete(name);
     this.dirty.delete(name);
@@ -322,6 +458,7 @@ export class VaultService {
    * create-vault screen, which deploys the pgpm module again from scratch.
    */
   async eraseAll(): Promise<void> {
+    this.stopAllDropboxWatchers();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;

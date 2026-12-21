@@ -17,6 +17,7 @@ import {
   NewVaultUnlock,
   SignInRequest,
   StepUpProof,
+  UnsignedDropPolicy,
 } from '../shared/api';
 import { parseOtpauthUri, parseTotpInput } from '../shared/otpauth';
 import { backupVault, exportVault, importVault, restoreVault } from './backup';
@@ -405,6 +406,45 @@ export const registerIpc = (service: VaultService): void => {
 
   // ─── audit ───
   handle(CHANNELS.auditLog, (itemId?: string) => service.current().auditLog(itemId));
+
+  // ─── sealed drop-in items ───
+  handle(CHANNELS.sealedPubkey, (name?: string) => service.sealedPubkey(optional(name)));
+  handle(CHANNELS.sealedPolicy, () => service.current().getUnsignedDropPolicy());
+  handle(CHANNELS.sealedSetPolicy, async (policy: UnsignedDropPolicy) => {
+    const clean = assertString(policy) as UnsignedDropPolicy;
+    await service.current().setUnsignedDropPolicy(clean);
+    service.scheduleSave();
+  });
+  handle(CHANNELS.sealedWriters, () => service.current().listTrustedWriters());
+  handle(CHANNELS.sealedAddWriter, async (publicKey: string, label: string) => {
+    const writer = await service.current().addTrustedWriter(assertString(publicKey), assertString(label));
+    service.scheduleSave();
+    return writer;
+  });
+  handle(CHANNELS.sealedRemoveWriter, async (ref: string) => {
+    const removed = await service.current().removeTrustedWriter(assertString(ref));
+    if (removed) service.scheduleSave();
+    return removed;
+  });
+  handle(CHANNELS.sealedPending, () => service.current().listPendingSealedItems());
+  handle(CHANNELS.sealedApprove, async (id: string) => {
+    const result = await service.current().approvePendingSealedItem(assertString(id));
+    service.scheduleSave();
+    return result.item;
+  });
+  handle(CHANNELS.sealedReject, async (id: string) => {
+    await service.current().rejectPendingSealedItem(assertString(id));
+    service.scheduleSave();
+  });
+  handle(CHANNELS.sealedRotateKey, () => service.rotateSealKey());
+  handle(CHANNELS.sealedDrain, async () => {
+    const report = await service.drainSealed();
+    return {
+      absorbed: report.absorbed.length,
+      pending: report.pending.length,
+      rejected: report.rejected.length,
+    };
+  });
 
   // ─── crypto workbench (stateless, works while locked) ───
   handle(CHANNELS.wbCreateWallet, (networks: string[], words: number) => {
