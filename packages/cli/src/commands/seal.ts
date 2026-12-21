@@ -437,9 +437,11 @@ const writersAdd = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void>
   const rawKey = existsSync(first) ? readFileSync(first, 'utf8').trim() : first;
   const label = typeof newArgv.label === 'string' && newArgv.label.trim() ? newArgv.label.trim() : 'writer';
   const name = vaultName(newArgv);
-  const vault = await openVaultNamed(newArgv, prompter, name);
+  const vault = await openVaultNamed(newArgv, prompter, name, { drain: false });
   try {
     const writer = await vault.addTrustedWriter(rawKey, label);
+    await vault.save();
+    await vaultStore().drainDropbox(name, vault);
     emit(
       newArgv,
       writer,
@@ -479,17 +481,19 @@ export const writersCommand = async (argv: ParsedArgs, prompter: Inquirerer, usa
 export const sealPolicyCommand = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const { first, newArgv } = takeFirst(argv);
   const name = vaultName(newArgv);
-  const vault = await openVaultNamed(newArgv, prompter, name);
+  if (first && first !== 'inbox' && first !== 'approve' && first !== 'reject') {
+    throw new CliError(`invalid policy "${first}"; use inbox, approve, or reject`);
+  }
+  const vault = await openVaultNamed(newArgv, prompter, name, { drain: !first });
   try {
     if (!first) {
       const policy = await vault.getUnsignedDropPolicy();
       emit(newArgv, { vault: name, policy }, () => policy);
       return;
     }
-    if (first !== 'inbox' && first !== 'approve' && first !== 'reject') {
-      throw new CliError(`invalid policy "${first}"; use inbox, approve, or reject`);
-    }
     await vault.setUnsignedDropPolicy(first as UnsignedDropPolicy);
+    await vault.save();
+    await vaultStore().drainDropbox(name, vault);
     emit(newArgv, { vault: name, policy: first }, () => `set unsigned drop policy for "${name}" to ${first}`);
   } finally {
     await vault.lock();

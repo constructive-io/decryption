@@ -404,21 +404,27 @@ export class VaultStore {
     return { secret, kdf: VAULT_KEY_KDF, lock, via };
   }
 
-  async openUnlocked(name: string, unlocked: Pick<Unlocked, 'secret' | 'kdf'>): Promise<Vault> {
+  async openUnlocked(
+    name: string,
+    unlocked: Pick<Unlocked, 'secret' | 'kdf'>,
+    options: { drain?: boolean } = {}
+  ): Promise<Vault> {
     const vault = await Vault.open({
       file: this.file(name),
       passphrase: unlocked.secret,
       modulePath: this.options.modulePath,
       kdf: unlocked.kdf,
     });
-    await this.drainDropbox(name, vault);
+    if (options.drain !== false) {
+      await this.drainDropbox(name, vault);
+    }
     return vault;
   }
 
   /** Opens the vault `name`. Only the personal vault is created by being opened. */
-  async open(name: string, secrets: VaultSecrets): Promise<Vault> {
+  async open(name: string, secrets: VaultSecrets, options: { drain?: boolean } = {}): Promise<Vault> {
     if (name !== DEFAULT_VAULT) this.require(name);
-    return this.openUnlocked(name, await this.unlock(name, secrets));
+    return this.openUnlocked(name, await this.unlock(name, secrets), options);
   }
 
   async create(name: string, how: NewVaultLock, secrets: VaultSecrets = {}): Promise<VaultSummary> {

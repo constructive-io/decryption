@@ -81,5 +81,9 @@ export const inStore = async <T>(run: (store: VaultStore) => T | Promise<T>): Pr
   }
 };
 
-export const openVaultNamed = (argv: ParsedArgs, prompter: Inquirerer, name: string): Promise<Vault> =>
-  inStore((store) => store.open(name, secretsFrom(argv, prompter)));
+export const openVaultNamed = (
+  argv: ParsedArgs,
+  prompter: Inquirerer,
+  name: string,
+  options: { drain?: boolean } = {}
+): Promise<Vault> => inStore((store) => store.open(name, secretsFrom(argv, prompter), options));
