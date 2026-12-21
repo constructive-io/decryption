@@ -508,6 +508,24 @@ export const rotateSealKeyCommand = async (argv: ParsedArgs, prompter: Inquirere
   }
 };
 
+const sanitizeForTerminal = (value: string): string => {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    // Skip ANSI CSI sequences (ESC [ ... final byte 0x40..0x7E)
+    if (code === 0x1b && value.charCodeAt(i + 1) === 0x5b) {
+      i += 2;
+      while (i < value.length && (value.charCodeAt(i) < 0x40 || value.charCodeAt(i) > 0x7e)) {
+        i += 1;
+      }
+      continue;
+    }
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) continue;
+    out += value[i];
+  }
+  return out;
+};
+
 const pendingList = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const name = vaultName(argv);
   const vault = await openVaultNamed(argv, prompter, name);
@@ -518,7 +536,10 @@ const pendingList = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void
       pending,
       () =>
         pending
-          .map((item) => `${item.id}  ${item.kind.padEnd(9)} ${item.title}  [${item.fieldNames.join(', ')}]`)
+          .map(
+            (item) =>
+              `${item.id}  ${item.kind.padEnd(9)} ${sanitizeForTerminal(item.title)}  [${item.fieldNames.map(sanitizeForTerminal).join(', ')}]`
+          )
           .join('\n') || `(no pending sealed items in vault "${name}")`
     );
   } finally {
