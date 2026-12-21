@@ -686,7 +686,7 @@ export class Vault {
   /** Rotates `vault_pub`/`vault_priv` inside the vault without changing the master password. */
   async rotateSealKey(name?: string): Promise<VaultPublicTarget> {
     const vault_id = await this.getVaultId();
-    const oldIdentity = await this.getSealIdentity();
+    const oldIdentity = await this.revealSealIdentity();
     const identity = generateIdentity();
     let pub: string;
     try {
