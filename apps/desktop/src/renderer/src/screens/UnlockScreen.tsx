@@ -110,11 +110,11 @@ export const UnlockScreen = ({
 
   if (busy) {
     return (
-      <div className="flex max-w-md flex-col items-center gap-1 text-center">
-        <p className="font-medium">
+      <div className="flex flex-col items-center gap-2 py-2 text-center" role="status">
+        <p className="font-semibold">
           {creating ? 'Preparing your vault…' : 'Unlocking your vault…'}
         </p>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           {creating
             ? 'Your passwords and codes will be encrypted on this device. First setup takes a moment.'
             : 'Opening your encrypted vault.'}
@@ -124,9 +124,9 @@ export const UnlockScreen = ({
   }
 
   return (
-    <form className="flex w-80 flex-col gap-3" onSubmit={submit}>
-      <div className="text-center">
-        <p className="font-medium">{creating ? 'Create your vault' : 'Unlock Decryption'}</p>
+    <form className="flex w-full flex-col gap-3" onSubmit={submit}>
+      <div className="space-y-1 text-center">
+        <h1 className="font-semibold">{creating ? 'Create your vault' : 'Unlock Decryption'}</h1>
         <p className="text-sm text-muted-foreground">
           {creating
             ? 'Pick a master password. It never leaves this device and cannot be recovered.'
@@ -135,12 +135,11 @@ export const UnlockScreen = ({
       </div>
       {creating && (
         <p className="text-center text-sm text-muted-foreground">
-          Start with a personal vault for passwords and one-time codes. Add more vaults whenever you
-          need them.
+          Start with a personal vault for passwords and codes. Add more vaults any time.
         </p>
       )}
       {restored && (
-        <p role="status" className="text-center text-sm">
+        <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
           Backup ready. Unlock with the master password used for that backup.
         </p>
       )}

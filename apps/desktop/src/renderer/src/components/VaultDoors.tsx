@@ -1,16 +1,12 @@
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Loader } from './Loader';
 
 export type DoorState = 'closed' | 'opening' | 'closing';
 
-/**
- * The doors move decisively and settle without bouncing on the way open; they
- * shut faster, with a hint of overshoot so it reads as a latch.
- */
 export const DOOR_MOTION = {
-  opening: { ms: 560, ease: 'cubic-bezier(.2,.8,.2,1)' },
-  closing: { ms: 380, ease: 'cubic-bezier(.35,1.3,.6,1)' },
+  opening: { ms: 760, ease: 'cubic-bezier(0.4, 0, 0.15, 1)' },
+  closing: { ms: 520, ease: 'cubic-bezier(0.32, 0, 0.2, 1)' }
 } as const;
 
 /** How long the panels take to reach the state the caller asked for. */
@@ -26,26 +22,6 @@ const prefersReducedMotion = (): boolean =>
   typeof window !== 'undefined' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/**
- * The door face: the mark, centred on the viewport regardless of which panel
- * clips it, so one panel and two panels look identical.
- */
-const Face = ({ working }: { working: boolean }) => (
-  <div className="absolute inset-y-0 flex w-screen items-center justify-center">
-    <Loader className="h-[22vh] max-h-48 opacity-90" animate={working} />
-  </div>
-);
-
-/**
- * A pair of vault doors over the app. Locked, the app is a single unbroken
- * surface carrying the dcrypt mark; unlocking splits it down the middle and
- * slides the halves away to reveal the vault already rendered underneath, and
- * locking slides them shut again.
- *
- * While moving, each panel clips a viewport-wide copy of the same face, so the
- * halves compose one mark that tears apart as they travel. At rest the surface
- * is one element, so there is no seam to see.
- */
 export const VaultDoors = ({
   state,
   working = false,
@@ -57,89 +33,108 @@ export const VaultDoors = ({
   working?: boolean;
   /** Fired once the panels have reached their destination. */
   onRest?: () => void;
-  /** The unlock controls, which leave with the doors. */
+  /** The controls shown on the closed door. */
   children?: ReactNode;
 }) => {
   const reduced = prefersReducedMotion();
-  // start where the previous state left the panels, then move on the next frame
-  const [parted, setParted] = useState(state === 'closing');
-
-  useEffect(() => {
-    if (state === 'closed') {
-      setParted(false);
-      return;
-    }
-    const frame = requestAnimationFrame(() => setParted(state === 'opening'));
-    return () => cancelAnimationFrame(frame);
-  }, [state]);
-
-  useEffect(() => {
-    if (state === 'closed' || !onRest) return;
-    const timer = setTimeout(onRest, doorDuration(state, reduced) + 40);
-    return () => clearTimeout(timer);
-  }, [state, reduced, onRest]);
-
-  const motion =
-    state === 'closing' ? DOOR_MOTION.closing : DOOR_MOTION.opening;
   const sealed = state === 'closed';
+  const opening = state === 'opening';
+  const face = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const [markTop, setMarkTop] = useState<number>();
+
+  useLayoutEffect(() => {
+    const container = face.current;
+    const logo = mark.current;
+    const controls = card.current;
+    if (!sealed || !container || !logo || !controls) return;
+
+    const captureTop = () => setMarkTop(logo.getBoundingClientRect().top - container.getBoundingClientRect().top);
+    captureTop();
+    const observer = new ResizeObserver(captureTop);
+    observer.observe(container);
+    observer.observe(controls);
+    container.addEventListener('scroll', captureTop);
+    return () => {
+      observer.disconnect();
+      container.removeEventListener('scroll', captureTop);
+    };
+  }, [sealed]);
+
+  useEffect(() => {
+    if (!sealed && reduced) onRest?.();
+  }, [sealed, reduced, onRest]);
+
+  if (!sealed && reduced) return null;
+
+  const motion = opening ? DOOR_MOTION.opening : DOOR_MOTION.closing;
 
   return (
     <div className="absolute inset-0 z-40" aria-hidden={!sealed}>
-      {sealed ? (
-        <div
-          data-testid="vault-door-sealed"
-          className="absolute inset-0 overflow-hidden bg-background"
-        >
-          <Face working={working} />
-        </div>
-      ) : (
-        (['left', 'right'] as const).map((side) => (
-          <div
-            key={side}
-            data-testid={`vault-door-${side}`}
-            className={`absolute inset-y-0 w-1/2 overflow-hidden bg-background ${
-              side === 'left' ? 'left-0' : 'right-0'
-            }`}
-            style={{
-              transition: reduced
-                ? 'opacity 120ms linear'
-                : `transform ${motion.ms}ms ${motion.ease}`,
-              transform: parted
-                ? `translateX(${side === 'left' ? '-100%' : '100%'})`
-                : 'translateX(0)',
-              // the inner edges cast onto the vault, so the panels read as
-              // sitting above it while they travel
-              boxShadow:
-                side === 'left'
-                  ? '10px 0 28px -6px rgb(0 0 0 / 0.4)'
-                  : '-10px 0 28px -6px rgb(0 0 0 / 0.4)',
-              opacity: reduced && parted ? 0 : 1,
-            }}
-          >
-            {/* offset so the two clipped copies compose one mark */}
+      {!sealed &&
+        (['left', 'right'] as const).map((side) => {
+          const left = side === 'left';
+          const animationName = `dcrypt-door-${opening ? 'open' : 'close'}-${side}`;
+          return (
             <div
-              className="absolute inset-y-0 w-screen"
-              style={{ left: side === 'left' ? 0 : '-50vw' }}
+              key={animationName}
+              data-testid={`vault-door-${side}`}
+              className={`dcrypt-door-panel absolute inset-y-0 w-1/2 overflow-hidden border-border bg-background ${
+                left ? 'left-0 border-r' : 'right-0 border-l'
+              }`}
+              style={{
+                animationName,
+                animationDuration: `${doorDuration(state, reduced)}ms`,
+                animationTimingFunction: motion.ease,
+                boxShadow: `${left ? '10px' : '-10px'} 0 28px -6px rgb(0 0 0 / 0.4)`
+              }}
+              onAnimationEnd={(event) => {
+                if (left && event.target === event.currentTarget && event.animationName === animationName) {
+                  onRest?.();
+                }
+              }}
             >
-              <Face working={working} />
+              <div
+                className={`absolute ${
+                  left ? 'left-[calc(100%+1px)] -translate-x-1/2' : 'right-[calc(100%+1px)] translate-x-1/2'
+                }`}
+                style={{ top: (opening ? markTop : undefined) ?? 'calc(50% - 3rem)' }}
+              >
+                <Loader className="h-24 w-auto" animate={false} />
+              </div>
+            </div>
+          );
+        })}
+
+      {(sealed || opening) && (
+        <div
+          ref={face}
+          data-testid={sealed ? 'vault-door-sealed' : undefined}
+          inert={!sealed}
+          className={`absolute inset-0 flex h-full flex-col items-center justify-center-safe gap-6 overflow-y-auto px-6 py-8 ${
+            sealed ? 'bg-background' : 'pointer-events-none'
+          }`}
+        >
+          <div className={`flex shrink-0 flex-col items-center gap-2 ${sealed ? '' : 'invisible'}`}>
+            <div ref={mark}>
+              <Loader className="h-24 w-auto" animate={working && sealed} />
+            </div>
+            <div className="text-center">
+              <p className="text-xl font-semibold tracking-tight">Decryption</p>
+              <p className="text-xs text-muted-foreground">by Constructive</p>
             </div>
           </div>
-        ))
+          <div
+            ref={card}
+            className={`w-full max-w-[360px] shrink-0 rounded-xl border border-border/80 bg-card p-6 shadow-sm ${
+              sealed ? '' : 'dcrypt-door-card-away'
+            }`}
+          >
+            <div className={sealed ? undefined : 'invisible'}>{children}</div>
+          </div>
+        </div>
       )}
-
-      {/* the controls ride on the doors: they shrink away as the panels part */}
-      <div
-        className={`absolute inset-x-0 bottom-[12vh] flex justify-center ${sealed ? '' : 'pointer-events-none'}`}
-        style={{
-          opacity: sealed ? 1 : 0,
-          transform: sealed ? 'scale(1)' : 'scale(0.94)',
-          transition: reduced
-            ? 'opacity 120ms linear'
-            : 'opacity 220ms linear, transform 320ms cubic-bezier(.2,.8,.2,1)',
-        }}
-      >
-        {children}
-      </div>
     </div>
   );
 };
