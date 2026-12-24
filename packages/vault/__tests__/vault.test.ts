@@ -447,4 +447,34 @@ describe('Vault', () => {
     expect(await vault.agentAccessOf(item.id)).toBe('allow');
     await vault.lock();
   });
+
+  it('writes agent access changes and agent reveals to disk with nothing else edited', async () => {
+    const file = path.join(dir, 'agent-dirty.dcrypt');
+    const options = { file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST };
+    const vault = await Vault.open(options);
+    const item = await vault.createItem('api_key', 'Token');
+    await vault.setField(item.id, 'token', 'token', 'tok');
+    await vault.save();
+
+    await vault.setAgentAccess(item.id, 'ask');
+    await vault.save();
+    const shared = await fs.readFile(file);
+    await vault.revealFieldForAgent(item.id, 'token', 'Codex');
+    await vault.save();
+    expect((await fs.readFile(file)).equals(shared)).toBe(false);
+    // discard, not lock: only what save() wrote may be there afterwards
+    await vault.discard();
+
+    const revealed = await Vault.open(options);
+    expect(await revealed.agentAccessOf(item.id)).toBe('ask');
+    expect((await revealed.auditLog(item.id))[0]).toMatchObject({ action: 'agent_reveal', actor: 'Codex' });
+    await revealed.setAgentAccess(item.id, 'never');
+    await revealed.save();
+    await revealed.discard();
+
+    const revoked = await Vault.open(options);
+    expect(await revoked.agentAccessOf(item.id)).toBe('never');
+    await expect(revoked.revealFieldForAgent(item.id, 'token', 'Codex')).rejects.toThrow(/not shared with agents/);
+    await revoked.discard();
+  });
 });

@@ -12,9 +12,9 @@ export const MAX_PROMPT_SECRETS = 12;
 
 // Characters that break a line or reorder the text around them: C0 and C1
 // controls, DEL, the Unicode line and paragraph separators, and the
-// bidirectional embedding, override and isolate characters. Left as they are,
+// bidirectional mark, embedding, override and isolate characters. Left as they are,
 // a caller could draw its own "Command:" line or show a command backwards.
-const UNSAFE = '\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069';
+const UNSAFE = '\\u0000-\\u001f\\u007f-\\u009f\\u061c\\u200e\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069';
 const hasUnsafe = new RegExp(`[${UNSAFE}]`);
 const everyUnsafe = (): RegExp => new RegExp(`[${UNSAFE}]`, 'g');
 

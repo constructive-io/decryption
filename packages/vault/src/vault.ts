@@ -782,17 +782,17 @@ export class Vault {
     if (!AGENT_ACCESS.includes(access)) throw new Error(`unknown agent access "${String(access)}"`);
     if ((await this.agentAccessOf(itemId)) === access) return;
     if (access === 'never') {
-      await this.database.query('DELETE FROM dcrypt_vault.agent_access WHERE item_id = $1', [
+      await this.mutate('DELETE FROM dcrypt_vault.agent_access WHERE item_id = $1', [
         itemId,
       ]);
     } else {
-      await this.database.query(
+      await this.mutate(
         `INSERT INTO dcrypt_vault.agent_access (item_id, level) VALUES ($1, $2)
          ON CONFLICT (item_id) DO UPDATE SET level = EXCLUDED.level, granted_at = now()`,
         [itemId, access]
       );
     }
-    await this.database.query(
+    await this.mutate(
       'INSERT INTO dcrypt_vault.audit_log (item_id, action) VALUES ($1, $2)',
       [itemId, AGENT_ACCESS_ACTION[access]]
     );
@@ -826,9 +826,10 @@ export class Vault {
    * which the vault cannot verify, so it is kept as a label and nothing more.
    */
   async revealFieldForAgent(itemId: string, name: string, actor: string): Promise<string> {
-    const result = await this.database.query<{ v: string }>(
+    const result = await this.mutate<{ v: string }>(
       'SELECT dcrypt_vault.agent_reveal_field($1, $2, $3, $4) AS v',
-      [itemId, name, this.dbKey, actor]
+      [itemId, name, this.dbKey, actor],
+      false
     );
     return result.rows[0].v;
   }

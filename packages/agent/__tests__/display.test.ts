@@ -15,6 +15,7 @@ describe('visible', () => {
     // right-to-left override: without this the words after it would be drawn backwards
     expect(visible('safe \u202egnp.exe')).toBe('safe \\u202egnp.exe');
     expect(visible('\u2066isolated\u2069')).toBe('\\u2066isolated\\u2069');
+    expect(visible('a\u200fb\u200ec\u061cd')).toBe('a\\u200fb\\u200ec\\u061cd');
   });
 });
 
