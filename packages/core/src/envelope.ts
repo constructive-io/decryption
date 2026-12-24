@@ -206,12 +206,33 @@ export const decrypt = (
   const header = parseHeader(envelope);
   const key = deriveKey(passphrase, header.salt, header.kdf);
   try {
-    const aad = concatBytes(envelope.slice(0, HEADER_LENGTH), toBytes(options.aad));
-    return xchacha20poly1305(key, header.nonce, aad).decrypt(envelope.slice(HEADER_LENGTH));
-  } catch {
-    throw new WrongPassphraseError();
+    return decryptBody(envelope, key, header, options);
   } finally {
     key.fill(0);
+  }
+};
+
+/** Decrypts a v1 envelope with a key derived from its header. The caller owns the key. */
+export const decryptWithDerivedKey = (
+  envelope: Uint8Array,
+  key: Uint8Array,
+  options: DecryptOptions = {}
+): Uint8Array => {
+  assertKey(key);
+  return decryptBody(envelope, key, parseHeader(envelope), options);
+};
+
+const decryptBody = (
+  envelope: Uint8Array,
+  key: Uint8Array,
+  header: EnvelopeHeader,
+  options: DecryptOptions
+): Uint8Array => {
+  try {
+    const aad = concatBytes(envelope.subarray(0, HEADER_LENGTH), toBytes(options.aad));
+    return xchacha20poly1305(key, header.nonce, aad).decrypt(envelope.subarray(HEADER_LENGTH));
+  } catch {
+    throw new WrongPassphraseError();
   }
 };
 

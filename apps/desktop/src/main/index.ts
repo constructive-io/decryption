@@ -4,6 +4,7 @@ import * as path from 'path';
 import { CHANNELS } from '../shared/api';
 import { registerIpc } from './ipc';
 import { buildMenu } from './menu';
+import { deriveSnapshotKey } from './snapshot-kdf';
 import { VaultService } from './vault-service';
 
 const DEV_SERVER_URL = process.env.ELECTRON_RENDERER_URL;
@@ -12,7 +13,7 @@ const APP_ICON = nativeImage.createFromPath(
   path.join(__dirname, '../../resources/icon.png')
 );
 
-const service = new VaultService();
+const service = new VaultService(deriveSnapshotKey);
 
 /** Minutes of user idle time before the vault locks itself. */
 const AUTO_LOCK_MINUTES = 10;
