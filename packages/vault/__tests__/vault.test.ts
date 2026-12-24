@@ -355,7 +355,7 @@ describe('Vault', () => {
     const item = await vault.createItem('api_key', 'GitHub token');
     await vault.setField(item.id, 'token', 'token', 'ghp_example');
 
-    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code')).rejects.toThrow(
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code', true)).rejects.toThrow(
       /not shared with agents/
     );
 
@@ -363,7 +363,7 @@ describe('Vault', () => {
     await vault.setAgentAccess(item.id, 'ask');
     expect(await vault.agentAccess()).toEqual([{ itemId: item.id, level: 'ask' }]);
     expect(await vault.agentAccessOf(item.id)).toBe('ask');
-    expect(await vault.revealFieldForAgent(item.id, 'token', 'Claude Code')).toBe('ghp_example');
+    expect(await vault.revealFieldForAgent(item.id, 'token', 'Claude Code', true)).toBe('ghp_example');
     const log = await vault.auditLog(item.id);
     expect(log[0]).toMatchObject({ action: 'agent_reveal', actor: 'Claude Code', fieldName: 'token' });
 
@@ -373,7 +373,7 @@ describe('Vault', () => {
     await vault.restoreItem(item.id);
 
     await vault.setAgentAccess(item.id, 'never');
-    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code')).rejects.toThrow(
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code', true)).rejects.toThrow(
       /not shared with agents/
     );
     await vault.lock();
@@ -387,9 +387,10 @@ describe('Vault', () => {
 
     await vault.setAgentAccess(item.id, 'allow');
     expect(await vault.agentAccess()).toEqual([{ itemId: item.id, level: 'allow' }]);
-    await vault.revealFieldForAgent(item.id, 'token', 'Codex');
+    await vault.revealFieldForAgent(item.id, 'token', 'Codex', false);
     await vault.setAgentAccess(item.id, 'ask');
-    await vault.revealFieldForAgent(item.id, 'token', 'Codex');
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Codex', false)).rejects.toThrow(/approval/);
+    await vault.revealFieldForAgent(item.id, 'token', 'Codex', true);
     // setting the level it already has is not a change, and leaves no entry
     await vault.setAgentAccess(item.id, 'ask');
     await vault.setAgentAccess(item.id, 'never');
@@ -414,7 +415,7 @@ describe('Vault', () => {
     // make the snapshot look like one written before the change existed
     const db = (old as unknown as { db: { exec(sql: string): Promise<unknown> } }).db;
     await db.exec(`
-      DROP FUNCTION dcrypt_vault.agent_reveal_field(uuid, text, text, text);
+      DROP FUNCTION dcrypt_vault.agent_reveal_field(uuid, text, text, text, boolean);
       ALTER TABLE dcrypt_vault.audit_log DROP COLUMN actor;
       DROP TABLE dcrypt_vault.agent_access;
     `);
@@ -422,7 +423,7 @@ describe('Vault', () => {
 
     const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
     await vault.setAgentAccess(item.id, 'allow');
-    expect(await vault.revealFieldForAgent(item.id, 'token', 'Codex')).toBe('tok-old');
+    expect(await vault.revealFieldForAgent(item.id, 'token', 'Codex', false)).toBe('tok-old');
 
     await vault.rebuild(MODULE_PATH);
     expect(await vault.agentAccess()).toEqual([{ itemId: item.id, level: 'allow' }]);
@@ -459,7 +460,7 @@ describe('Vault', () => {
     await vault.setAgentAccess(item.id, 'ask');
     await vault.save();
     const shared = await fs.readFile(file);
-    await vault.revealFieldForAgent(item.id, 'token', 'Codex');
+    await vault.revealFieldForAgent(item.id, 'token', 'Codex', true);
     await vault.save();
     expect((await fs.readFile(file)).equals(shared)).toBe(false);
     // discard, not lock: only what save() wrote may be there afterwards
@@ -474,7 +475,7 @@ describe('Vault', () => {
 
     const revoked = await Vault.open(options);
     expect(await revoked.agentAccessOf(item.id)).toBe('never');
-    await expect(revoked.revealFieldForAgent(item.id, 'token', 'Codex')).rejects.toThrow(/not shared with agents/);
+    await expect(revoked.revealFieldForAgent(item.id, 'token', 'Codex', true)).rejects.toThrow(/not shared with agents/);
     await revoked.discard();
   });
 });

@@ -68,8 +68,8 @@ broker.invalidate();
 ## What protects what
 
 - **Nothing is shared by default.** An item is reachable only after its owner opts it in
-  (`vault.setAgentAccess`). The check is in SQL (`dcrypt_vault.agent_reveal_field`), so no caller
-  can skip it, and items are looked up among opted-in ones only: a caller cannot learn whether any
+  (`vault.setAgentAccess`). The check is in SQL (`dcrypt_vault.agent_reveal_field`), which also
+  refuses an "ask" item nobody approved, so no caller can skip it, and items are looked up among opted-in ones only: a caller cannot learn whether any
   other item exists.
 - **A person approves an "ask" item.** Every request is shown with the caller, its folder, the
   whole command and each secret it wants. "Allow once" releases the values for that request; "allow

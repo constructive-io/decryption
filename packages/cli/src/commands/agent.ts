@@ -13,6 +13,7 @@ import {
 import { spawn } from 'child_process';
 import { Inquirerer } from 'inquirerer';
 import { ParsedArgs } from 'minimist';
+import { constants } from 'os';
 import type { Readable } from 'stream';
 
 import { runSubcommand } from '../utils/dispatch';
@@ -143,25 +144,41 @@ const list = async (argv: ParsedArgs): Promise<void> => {
   });
 };
 
-/** A stream's output, with the secret values in it hidden, written on as it arrives. */
-const masked = (from: Readable, to: NodeJS.WritableStream, env: Record<string, string>): void => {
-  const masker = createMasker(env);
-  // whoever was reading has gone (`… | head`): stop reading too, so the
-  // command meets a closed pipe as it would have without dcrypt in between
-  const readerGone = (): void => {
-    from.destroy();
-  };
-  to.once('error', readerGone);
-  from.once('close', () => to.off('error', readerGone));
-  from.on('data', (chunk: Buffer) => {
-    const safe = masker.write(chunk);
-    if (safe.length) to.write(safe);
+/**
+ * A stream's output, with the secret values in it hidden, written on as it
+ * arrives and no faster than it is read. Resolves once all of it has been
+ * written, or its reader has gone.
+ */
+export const masked = (from: Readable, to: NodeJS.WritableStream, env: Record<string, string>): Promise<void> =>
+  new Promise((resolve) => {
+    const masker = createMasker(env);
+    let gone = false;
+    // whoever was reading has gone (`… | head`): stop reading too, so the
+    // command meets a closed pipe as it would have without dcrypt in between
+    const readerGone = (): void => {
+      gone = true;
+      from.destroy();
+    };
+    const resume = (): void => {
+      from.resume();
+    };
+    const finish = (): void => {
+      to.off('error', readerGone);
+      to.off('drain', resume);
+      resolve();
+    };
+    to.on('error', readerGone);
+    to.on('drain', resume);
+    from.on('data', (chunk: Buffer) => {
+      const safe = masker.write(chunk);
+      if (safe.length && !to.write(safe)) from.pause();
+    });
+    from.once('close', () => {
+      if (gone) return finish();
+      // a failed write reports here before it emits 'error': stay to hear that
+      to.write(masker.end(), (error) => (error ? setImmediate(finish) : finish()));
+    });
   });
-  from.on('end', () => {
-    const rest = masker.end();
-    if (rest.length) to.write(rest);
-  });
-};
 
 /**
  * Run the command and answer with how it ended. Output that is being
@@ -182,8 +199,10 @@ const runWith = (
       stdio: ['inherit', maskOut ? 'pipe' : 'inherit', maskErr ? 'pipe' : 'inherit'],
       env: { ...process.env, ...env },
     });
-    if (child.stdout) masked(child.stdout, process.stdout, env);
-    if (child.stderr) masked(child.stderr, process.stderr, env);
+    const written = Promise.all([
+      child.stdout && masked(child.stdout, process.stdout, env),
+      child.stderr && masked(child.stderr, process.stderr, env),
+    ]);
 
     // a signal sent to dcrypt is meant for the command. Ctrl-C at a terminal
     // already reaches both, so only pass it on when there is no terminal.
@@ -201,8 +220,11 @@ const runWith = (
       finish();
     };
     child.once('error', (error) => settle(() => reject(new CliError(`failed to run ${bin}: ${error.message}`))));
-    // 'close' comes after the output has been read to its end
-    child.once('close', (status, signal) => settle(() => resolve({ status, signal })));
+    // 'close' comes after the output has been read to its end; the CLI may exit
+    // as soon as this settles, so what was read has to be written out first
+    child.once('close', (status, signal) => {
+      void written.then(() => settle(() => resolve({ status, signal })));
+    });
   });
 
 const run = async (argv: ParsedArgs): Promise<void> => {
@@ -230,7 +252,9 @@ const run = async (argv: ParsedArgs): Promise<void> => {
   }
   const result = await runWith(command, response.env, argv.mask === true);
   if (result.status !== 0) {
-    throw new CliError(`${command[0]} exited with ${result.status ?? result.signal}`, result.status ?? 1);
+    // a command ended by a signal has no status: report it as a shell does
+    const code = result.status ?? (result.signal ? 128 + constants.signals[result.signal] : 1);
+    throw new CliError(`${command[0]} exited with ${result.status ?? result.signal}`, code);
   }
 };
 

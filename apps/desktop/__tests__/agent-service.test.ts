@@ -1,4 +1,5 @@
 import { askAgent, defaultSocketPath } from '@decryption/agent';
+import * as nodeFs from 'fs';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -178,6 +179,56 @@ describe('AgentService', () => {
     await current.service.setEnabled(true);
     await Promise.all([current.service.setEnabled(false), current.service.setEnabled(true)]);
     expect(current.service.status()).toMatchObject({ enabled: true, serving: true, error: null });
+    expect(await serving()).toBe(true);
+  });
+
+  it('is off at once when turned off, even if that cannot be saved', async () => {
+    current = make();
+    await current.service.setEnabled(true);
+    await current.vault.setAgentAccess('i1', 'allow');
+    const write = vi.spyOn(nodeFs.promises, 'writeFile').mockRejectedValueOnce(new Error('disk full'));
+    try {
+      await expect(current.service.setEnabled(false)).rejects.toThrow('disk full');
+    } finally {
+      write.mockRestore();
+    }
+    expect(current.service.status()).toMatchObject({ enabled: false, serving: false });
+    expect(await serving()).toBe(false);
+  });
+
+  it('has already stopped serving by the time the setting is being saved', async () => {
+    current = make();
+    await current.service.setEnabled(true);
+    let during: boolean | null = null;
+    const write = vi.spyOn(nodeFs.promises, 'writeFile').mockImplementationOnce(async () => {
+      during = await serving();
+    });
+    try {
+      await current.service.setEnabled(false);
+    } finally {
+      write.mockRestore();
+    }
+    expect(during).toBe(false);
+  });
+
+  it('stays off when turning it on cannot be saved', async () => {
+    current = make();
+    const write = vi.spyOn(nodeFs.promises, 'writeFile').mockRejectedValueOnce(new Error('disk full'));
+    try {
+      await expect(current.service.setEnabled(true)).rejects.toThrow('disk full');
+    } finally {
+      write.mockRestore();
+    }
+    expect(current.service.status()).toMatchObject({ enabled: false, serving: false });
+  });
+
+  it('is off after a reset, and can be turned on again once the data folder is gone', async () => {
+    current = make();
+    await current.service.setEnabled(true);
+    await current.service.reset();
+    expect(current.service.status()).toMatchObject({ enabled: false, serving: false });
+    await fs.rm(dir, { recursive: true, force: true });
+    expect(await current.service.setEnabled(true)).toMatchObject({ enabled: true, serving: true, error: null });
     expect(await serving()).toBe(true);
   });
 

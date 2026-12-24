@@ -1,12 +1,14 @@
 import { AgentBroker, AgentServer, brokerVault, Decision, defaultSocketPath, serveAgent } from '@decryption/agent';
 import { defaultModulePath, Vault } from '@decryption/vault';
+import { spawn } from 'child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { Inquirerer, parseArgv } from 'inquirerer';
 import { tmpdir } from 'os';
 import { join } from 'path';
+import { PassThrough, Writable } from 'stream';
 
 import { dispatch, EXIT } from '../src';
-import { clientName } from '../src/commands/agent';
+import { clientName, masked } from '../src/commands/agent';
 
 jest.setTimeout(300000);
 
@@ -66,12 +68,16 @@ beforeEach(async () => {
     modulePath: defaultModulePath(),
     kdf: { t: 1, m: 8192, p: 1 },
   });
-  jest.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+  jest.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown, ...rest: unknown[]) => {
     out.push(String(chunk));
+    const done = rest.find((arg) => typeof arg === 'function') as (() => void) | undefined;
+    done?.();
     return true;
   });
-  jest.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+  jest.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown, ...rest: unknown[]) => {
     errors.push(String(chunk));
+    const done = rest.find((arg) => typeof arg === 'function') as (() => void) | undefined;
+    done?.();
     return true;
   });
 });
@@ -253,6 +259,53 @@ describe('dcrypt agent', () => {
     decisions = ['once'];
     expect(await run(['agent', 'run', '--secret', 'T=GitHub', '--', 'no-such-command-dcrypt-test'])).toBe(EXIT.usage);
     expect(stderr()).toContain('failed to run no-such-command-dcrypt-test');
+  });
+
+  it('reports a command ended by a signal as a shell does', async () => {
+    await sharedToken('CI token', 'ci_from_vault', 'allow');
+    await serve();
+    for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]] as const) {
+      const child = printer(`process.kill(process.pid, '${signal}'); setTimeout(() => {}, 10000)`);
+      expect(await run(['agent', 'run', '--secret', 'T=CI token', '--', ...child])).toBe(code);
+    }
+  });
+
+  it('delivers all of the output of a failing command to a slow reader before it exits', async () => {
+    await sharedToken('CI token', 'ci_from_vault', 'allow');
+    await serve();
+    const size = 1024 * 1024;
+    const script = `process.stdout.write('x'.repeat(${size}), () => process.exit(7))`;
+    const cli = spawn(
+      process.execPath,
+      ['-r', 'ts-node/register/transpile-only', join(__dirname, '..', 'src', 'index.ts'),
+        'agent', 'run', '--secret', 'T=CI token', '--', ...printer(script)],
+      { cwd: join(__dirname, '..'), env: { ...process.env, NODE_OPTIONS: '' }, stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    const exited = new Promise<number | null>((resolve) => cli.once('close', resolve));
+    let received = 0;
+    for await (const chunk of cli.stdout) {
+      received += (chunk as Buffer).length;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(received).toBe(size);
+    expect(await exited).toBe(7);
+  });
+
+  it('reads no faster than its own reader, and stops when that reader goes', async () => {
+    const from = new PassThrough();
+    const waiting: (() => void)[] = [];
+    const to = new Writable({ highWaterMark: 1, write: (_chunk, _encoding, done) => void waiting.push(done) });
+    const written = masked(from, to, { T: 'a-secret-value' });
+    from.write('first output, longer than any secret');
+    await new Promise((r) => setImmediate(r));
+    expect(from.isPaused()).toBe(true);
+    waiting.shift()!();
+    await new Promise((r) => setImmediate(r));
+    expect(from.isPaused()).toBe(false);
+
+    to.destroy(new Error('EPIPE'));
+    await written;
+    expect(from.destroyed).toBe(true);
   });
 
   it('labels the caller from --as, or from a known agent environment', () => {

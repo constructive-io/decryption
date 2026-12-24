@@ -8,8 +8,9 @@
 -- value for an agent can skip it. Every agent reveal is audited with who asked.
 --
 -- An item opted in is at one of two levels. 'ask': the owner approves each
--- request. 'allow': it is released without asking. Absent means never. Which
--- of the two applied is recorded with each reveal.
+-- request, and a reveal without that approval is refused. 'allow': it is
+-- released without asking. Absent means never. Whether the owner approved is
+-- recorded with each reveal.
 --
 -- Written to be re-runnable: a vault is deployed once and later opens restore
 -- its snapshot, so @decryption/vault runs this same file against vaults that
@@ -38,7 +39,8 @@ CREATE OR REPLACE FUNCTION dcrypt_vault.agent_reveal_field(
   in_item_id uuid,
   in_name text,
   in_key text,
-  in_actor text
+  in_actor text,
+  in_approved boolean
 ) RETURNS text
 AS $$
 DECLARE
@@ -60,6 +62,13 @@ BEGIN
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
+  -- the level is read here, as the value is released: one lowered since the
+  -- caller looked it up still holds
+  IF item_level = 'ask' AND in_approved IS NOT TRUE THEN
+    RAISE EXCEPTION 'item % needs its owner''s approval', in_item_id
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   SELECT pgp_sym_decrypt(f.value_enc, in_key)
   INTO result
   FROM dcrypt_vault.fields f
@@ -74,7 +83,7 @@ BEGIN
   VALUES (
     in_item_id,
     in_name,
-    CASE item_level WHEN 'allow' THEN 'agent_reveal_allowed' ELSE 'agent_reveal' END,
+    CASE WHEN in_approved THEN 'agent_reveal' ELSE 'agent_reveal_allowed' END,
     in_actor
   );
 
@@ -83,6 +92,6 @@ END;
 $$
 LANGUAGE plpgsql VOLATILE;
 
-COMMENT ON FUNCTION dcrypt_vault.agent_reveal_field IS 'Decrypt one field for a local agent: refuses unless the item is opted in, and audits who asked';
+COMMENT ON FUNCTION dcrypt_vault.agent_reveal_field IS 'Decrypt one field for a local agent: refuses unless the item is opted in and, at the ask level, approved; audits who asked';
 
 COMMIT;

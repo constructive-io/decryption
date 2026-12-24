@@ -821,14 +821,19 @@ export class Vault {
   }
 
   /**
-   * Reveal one field for an agent. Throws unless the item is opted in, and
-   * records `actor` in the audit log — the caller's own description of itself,
+   * Reveal one field for an agent. Throws unless the item is opted in, or if
+   * it is at the 'ask' level and the owner has not `approved` this, and records `actor` in the audit log — the caller's own description of itself,
    * which the vault cannot verify, so it is kept as a label and nothing more.
    */
-  async revealFieldForAgent(itemId: string, name: string, actor: string): Promise<string> {
+  async revealFieldForAgent(
+    itemId: string,
+    name: string,
+    actor: string,
+    approved: boolean
+  ): Promise<string> {
     const result = await this.mutate<{ v: string }>(
-      'SELECT dcrypt_vault.agent_reveal_field($1, $2, $3, $4) AS v',
-      [itemId, name, this.dbKey, actor],
+      'SELECT dcrypt_vault.agent_reveal_field($1, $2, $3, $4, $5) AS v',
+      [itemId, name, this.dbKey, actor, approved],
       false
     );
     return result.rows[0].v;

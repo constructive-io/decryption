@@ -58,7 +58,10 @@ export const registerIpc = (service: VaultService, agents: AgentService): void =
     if (biometricStatus().enrolled) await enrol(next);
   });
   handle(CHANNELS.vaultRebuild, () => service.rebuild());
-  handle(CHANNELS.vaultEraseAll, () => service.eraseAll());
+  handle(CHANNELS.vaultEraseAll, async () => {
+    await agents.reset();
+    await service.eraseAll();
+  });
 
   // ─── more than one vault ───
   const optional = (value: unknown): string | undefined =>

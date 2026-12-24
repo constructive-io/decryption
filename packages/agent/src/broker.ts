@@ -15,8 +15,8 @@ export interface BrokerVault {
   /** Items opted in to agent access (never trashed ones). */
   sharedItems(): Promise<BrokerItem[]>;
   listFields(itemId: string): Promise<{ name: string; concealed: boolean }[]>;
-  /** Must enforce the opt-in itself and audit `actor`. */
-  reveal(itemId: string, field: string, actor: string): Promise<string>;
+  /** Must enforce the opt-in itself, refuse an 'ask' item that is not `approved`, and audit `actor`. */
+  reveal(itemId: string, field: string, actor: string, approved: boolean): Promise<string>;
 }
 
 export interface BrokerItem {
@@ -181,6 +181,7 @@ export class AgentBroker {
     });
 
     const settled = (secret: ApprovalSecret): boolean => secret.allowed === true || this.grants.covers(scope(secret));
+    let prompted = false;
     if (!resolved.every(settled)) {
       // a person can only agree to what they can read in full
       const shown = displayCommand(request.command).length;
@@ -218,6 +219,7 @@ export class AgentBroker {
       if (over) throw over;
       if (callerGone?.aborted) throw new BrokerError('denied', 'the caller went away before the request was answered');
       if (decision === 'deny') throw new BrokerError('denied', 'the request was declined in the dcrypt app');
+      prompted = true;
       if (decision === 'grant') {
         for (const secret of resolved) {
           if (!secret.allowed) this.grants.add(scope(secret), this.grantMs);
@@ -231,7 +233,10 @@ export class AgentBroker {
       const over = ended();
       if (over) throw over;
       try {
-        env[secret.env] = await vault.reveal(secret.itemId, secret.field, actor);
+        // an item that was at 'allow' was never put to the person: if it has
+        // been lowered since, the vault refuses it
+        const approved = !secret.allowed && (prompted || this.grants.covers(scope(secret)));
+        env[secret.env] = await vault.reveal(secret.itemId, secret.field, actor, approved);
       } catch (error) {
         throw ended() ?? error;
       }
@@ -306,7 +311,7 @@ export interface VaultLike {
   listItems(): Promise<{ id: string; title: string; kind: string }[]>;
   agentAccess(): Promise<{ itemId: string; level: AccessLevel }[]>;
   listFields(itemId: string): Promise<{ name: string; concealed: boolean }[]>;
-  revealFieldForAgent(itemId: string, name: string, actor: string): Promise<string>;
+  revealFieldForAgent(itemId: string, name: string, actor: string, approved: boolean): Promise<string>;
 }
 
 /**
@@ -335,6 +340,6 @@ export const brokerVault = (current: () => VaultLike | null): BrokerVault => {
       return shared;
     },
     listFields: (itemId) => open().listFields(itemId),
-    reveal: (itemId, field, actor) => open().revealFieldForAgent(itemId, field, actor),
+    reveal: (itemId, field, actor, approved) => open().revealFieldForAgent(itemId, field, actor, approved),
   };
 };

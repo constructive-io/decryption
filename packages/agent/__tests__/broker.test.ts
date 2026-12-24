@@ -35,14 +35,18 @@ const makeVault = (items: FakeItem[]) => {
         concealed: f.concealed,
         updatedAt: '2026-01-01T00:00:00Z',
       })),
-    reveal: async (itemId, field, actor) => {
+    reveal: async (itemId, field, actor, approved) => {
       const item = items.find((candidate) => candidate.id === itemId)!;
       if (!item.shared) throw new Error('not shared with agents');
+      if (item.level !== 'allow' && !approved) throw new Error('needs approval');
       reveals.push({ itemId, field, actor });
       return item.fields[field].value;
     },
   };
-  return { vault, reveals, lock: () => (unlocked = false), unlock: () => (unlocked = true) };
+  const setLevel = (itemId: string, level: 'ask' | 'allow'): void => {
+    items.find((item) => item.id === itemId)!.level = level;
+  };
+  return { vault, reveals, setLevel, lock: () => (unlocked = false), unlock: () => (unlocked = true) };
 };
 
 const items = (): FakeItem[] => [
@@ -313,8 +317,8 @@ describe('AgentBroker, when things change under an open prompt', () => {
   it('stops part-way when the vault locks between two secrets, and hands back neither', async () => {
     const { broker, vault, lock } = setup('once');
     const reveal = vault.reveal;
-    vault.reveal = async (itemId, field, actor) => {
-      const value = await reveal(itemId, field, actor);
+    vault.reveal = async (itemId, field, actor, approved) => {
+      const value = await reveal(itemId, field, actor, approved);
       lock();
       return value;
     };
@@ -322,6 +326,33 @@ describe('AgentBroker, when things change under an open prompt', () => {
       request([{ env: 'T', item: 'GitHub' }, { env: 'P', item: 'Database', field: 'password' }])
     );
     expect(response).toMatchObject({ ok: false, code: 'locked' });
+    expect(response).not.toHaveProperty('env');
+  });
+});
+
+describe('AgentBroker, when a level is lowered during a request', () => {
+  it('does not release an item lowered to "ask" on the strength of the old "allow"', async () => {
+    const { broker, vault, reveals, asked, setLevel } = setup('once');
+    const listFields = vault.listFields;
+    vault.listFields = async (itemId) => {
+      const fields = await listFields(itemId);
+      setLevel('i4', 'ask');
+      return fields;
+    };
+    expect(await broker.handle(request([{ env: 'CI', item: 'CI token' }]))).toMatchObject({ ok: false });
+    expect(reveals).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('hands over nothing when that happens under an open prompt for another item', async () => {
+    const prompt = heldPrompt();
+    const { broker, setLevel } = setup(prompt.decide);
+    const pending = broker.handle(request([{ env: 'CI', item: 'CI token' }, { env: 'T', item: 'GitHub' }]));
+    await prompt.shown();
+    setLevel('i4', 'ask');
+    prompt.open[0].answer('once');
+    const response = await pending;
+    expect(response).toMatchObject({ ok: false });
     expect(response).not.toHaveProperty('env');
   });
 });

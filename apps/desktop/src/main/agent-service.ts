@@ -78,8 +78,8 @@ export class AgentService {
     this.broker = new AgentBroker({
       vault: {
         ...vault,
-        reveal: async (itemId, field, actor) => {
-          const value = await vault.reveal(itemId, field, actor);
+        reveal: async (itemId, field, actor, approved) => {
+          const value = await vault.reveal(itemId, field, actor, approved);
           // the record of this release is on disk before the value leaves the
           // app: ending the app straight afterwards cannot erase it
           await personal()?.save();
@@ -117,13 +117,32 @@ export class AgentService {
 
   async setEnabled(enabled: boolean): Promise<AgentStatus> {
     this.enabled = enabled;
-    // off means off now: nothing already asked is answered once this returns
+    // off means off now, whether or not the setting can be saved
     if (!enabled) this.broker.invalidate();
-    await fs.mkdir(path.dirname(settingsFile()), { recursive: true });
-    await fs.writeFile(settingsFile(), JSON.stringify({ enabled }), { mode: 0o600 });
+    try {
+      await this.settle(true);
+    } catch (error) {
+      // access that could not be recorded as on is not on
+      if (enabled) {
+        this.enabled = false;
+        await this.settle();
+      }
+      throw error;
+    } finally {
+      this.changed();
+    }
+    return this.status();
+  }
+
+  /**
+   * Back to how a new install starts: off, with no listener. For erasing all
+   * data, which deletes the setting and the socket's folder along with the vault.
+   */
+  async reset(): Promise<void> {
+    this.enabled = false;
+    this.broker.invalidate();
     await this.settle();
     this.changed();
-    return this.status();
   }
 
   grants(): Grant[] {
@@ -194,15 +213,27 @@ export class AgentService {
 
   /**
    * Bring the listener in line with what is wanted. Calls queue up, so turning
-   * access off while it is still starting cannot leave a listener behind.
+   * access off while it is still starting cannot leave a listener behind. The
+   * listener closes before the setting is saved, and opens only after.
    */
-  private settle(): Promise<void> {
+  private settle(save = false): Promise<void> {
     const run = this.lifecycle.then(async () => {
-      if (this.enabled && !this.quitting) await this.listen();
+      if (!this.wanted()) await this.unlisten();
+      if (save) await this.saveSetting();
+      if (this.wanted()) await this.listen();
       else await this.unlisten();
     });
     this.lifecycle = run.catch((): void => undefined);
     return run;
+  }
+
+  private wanted(): boolean {
+    return this.enabled && !this.quitting;
+  }
+
+  private async saveSetting(): Promise<void> {
+    await fs.mkdir(path.dirname(settingsFile()), { recursive: true });
+    await fs.writeFile(settingsFile(), JSON.stringify({ enabled: this.enabled }), { mode: 0o600 });
   }
 
   private async listen(): Promise<void> {
@@ -210,7 +241,11 @@ export class AgentService {
     try {
       this.server = await serveAgent({
         socketPath: defaultSocketPath(),
-        handle: (request, context) => this.broker.handle(request, context),
+        // a connection can still arrive between turning access off and the listener closing
+        handle: async (request, context) =>
+          this.wanted()
+            ? this.broker.handle(request, context)
+            : { ok: false, code: 'locked', message: 'agent access is turned off in the dcrypt app' },
       });
       this.error = null;
     } catch (error) {
@@ -222,7 +257,10 @@ export class AgentService {
     this.broker.invalidate();
     const server = this.server;
     this.server = null;
-    await server?.close();
+    if (!server) return;
+    // the requests just ended answer their callers before the listener hangs up on them
+    await new Promise((resolve) => setImmediate(resolve));
+    await server.close();
   }
 
   /**
