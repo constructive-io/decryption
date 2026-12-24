@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/constructive-io/decryption/compare/@decryption/cosmology-compat@0.4.6...@decryption/cosmology-compat@0.5.0) (2026-12-24)
+
+### Performance Improvements
+
+- **core:** switch Argon2id KDF to hash-wasm ([#56](https://github.com/constructive-io/decryption/issues/56)) ([30b7f45](https://github.com/constructive-io/decryption/commit/30b7f450291660b0f2b661d54f2adebde6cabab5))
+
 ## [0.4.6](https://github.com/constructive-io/decryption/compare/@decryption/cosmology-compat@0.4.5...@decryption/cosmology-compat@0.4.6) (2026-12-24)
 
 **Note:** Version bump only for package @decryption/cosmology-compat

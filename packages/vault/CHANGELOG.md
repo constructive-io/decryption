@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.6.0](https://github.com/constructive-io/decryption/compare/@decryption/vault@0.5.1...@decryption/vault@0.6.0) (2026-12-24)
+
+### Performance Improvements
+
+- **core:** switch Argon2id KDF to hash-wasm ([#56](https://github.com/constructive-io/decryption/issues/56)) ([30b7f45](https://github.com/constructive-io/decryption/commit/30b7f450291660b0f2b661d54f2adebde6cabab5))
+
 ## [0.5.1](https://github.com/constructive-io/decryption/compare/@decryption/vault@0.5.0...@decryption/vault@0.5.1) (2026-12-24)
 
 **Note:** Version bump only for package @decryption/vault

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+# [0.5.0](https://github.com/constructive-io/decryption/compare/@decryption/secrets@0.4.6...@decryption/secrets@0.5.0) (2026-12-24)
+
+**Note:** Version bump only for package @decryption/secrets
+
 ## [0.4.6](https://github.com/constructive-io/decryption/compare/@decryption/secrets@0.4.5...@decryption/secrets@0.4.6) (2026-12-24)
 
 **Note:** Version bump only for package @decryption/secrets
