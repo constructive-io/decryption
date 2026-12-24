@@ -37,13 +37,16 @@ npm install @decryption/core
 
 ## Usage
 
+Passphrase APIs return promises; await them when deriving keys, encrypting, or decrypting.
+APIs that take an already-derived key remain synchronous.
+
 ```typescript
 import { encryptToString, decryptFromString } from '@decryption/core';
 
-const armored = encryptToString('hunter2 is not a good password', passphrase);
+const armored = await encryptToString('hunter2 is not a good password', passphrase);
 // => "dcrypt.v1.RENSWVBUAQEAAAAD..."
 
-const plaintext = decryptFromString(armored, passphrase);
+const plaintext = await decryptFromString(armored, passphrase);
 ```
 
 Binary form, and a cheaper KDF profile for interactive unlocks:
@@ -51,16 +54,16 @@ Binary form, and a cheaper KDF profile for interactive unlocks:
 ```typescript
 import { encrypt, decrypt } from '@decryption/core';
 
-const envelope = encrypt(fileBytes, passphrase, { kdf: 'interactive' });
-const bytes = decrypt(envelope, passphrase);
+const envelope = await encrypt(fileBytes, passphrase, { kdf: 'interactive' });
+const bytes = await decrypt(envelope, passphrase);
 ```
 
 Bind a ciphertext to its context so values cannot be swapped between fields:
 
 ```typescript
-const value = encrypt(secret, passphrase, { aad: 'DATABASE_URL' });
-decrypt(value, passphrase, { aad: 'DATABASE_URL' }); // ok
-decrypt(value, passphrase, { aad: 'STRIPE_KEY' });   // throws WrongPassphraseError
+const value = await encrypt(secret, passphrase, { aad: 'DATABASE_URL' });
+await decrypt(value, passphrase, { aad: 'DATABASE_URL' }); // ok
+await decrypt(value, passphrase, { aad: 'STRIPE_KEY' });   // throws WrongPassphraseError
 ```
 
 ## Files of any size
@@ -68,8 +71,8 @@ decrypt(value, passphrase, { aad: 'STRIPE_KEY' });   // throws WrongPassphraseEr
 ```typescript
 import { encryptFile, decryptFile } from '@decryption/core';
 
-const file = encryptFile(bytes, passphrase);   // Uint8Array, version 2
-const back = decryptFile(file, passphrase);
+const file = await encryptFile(bytes, passphrase);   // Uint8Array, version 2
+const back = await decryptFile(file, passphrase);
 ```
 
 When the payload does not fit in memory, drive the cipher yourself. It is a plain
@@ -86,7 +89,7 @@ import {
 } from '@decryption/core';
 
 const fileKey = generateFileKey();
-const { header, stream } = createFileEncryptor(fileKey, [wrapWithPassphrase(fileKey, passphrase)]);
+const { header, stream } = createFileEncryptor(fileKey, [await wrapWithPassphrase(fileKey, passphrase)]);
 
 write(header);
 for await (const piece of source) write(stream.update(piece));
@@ -94,7 +97,7 @@ write(stream.finish());
 
 // reading: the header first (undefined until enough bytes have arrived), then the chunks
 const parsed = tryParseFileHeader(prefix);
-const decryptor = createFileDecryptor(parsed, unwrapWithPassphrase(parsed, passphrase));
+const decryptor = createFileDecryptor(parsed, await unwrapWithPassphrase(parsed, passphrase));
 emit(decryptor.update(prefix.subarray(parsed.length)));
 for await (const piece of rest) emit(decryptor.update(piece));
 emit(decryptor.finish()); // throws if the file was truncated

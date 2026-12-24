@@ -65,7 +65,7 @@ const requireStore = (): OsStore => {
 };
 
 /** Throws unless `passphrase` opens what `slot` protects, so a typo is never remembered. */
-const check = (slot: RememberSlot, file: string, argv: ParsedArgs, passphrase: string): void => {
+const check = async (slot: RememberSlot, file: string, argv: ParsedArgs, passphrase: string): Promise<void> => {
   if (!existsSync(file)) {
     throw new CliError(
       slot === 'identity' ? 'no identity yet; run "dcrypt keys generate"' : 'no vault yet',
@@ -73,13 +73,14 @@ const check = (slot: RememberSlot, file: string, argv: ParsedArgs, passphrase: s
     );
   }
   if (slot === 'identity') {
-    loadIdentity(passphrase).privateKey.fill(0);
+    const identity = await loadIdentity(passphrase);
+    identity.privateKey.fill(0);
     return;
   }
   // the vault file is one envelope: opening it proves the password without starting the database
   const lock = vaultStore().readLock(vaultName(argv));
-  if (lock) unlockWithPassphrase(lock, passphrase);
-  else decrypt(new Uint8Array(readFileSync(file)), passphrase).fill(0);
+  if (lock) await unlockWithPassphrase(lock, passphrase);
+  else (await decrypt(new Uint8Array(readFileSync(file)), passphrase)).fill(0);
 };
 
 /** The file a remembered passphrase opens: the identity, or the vault `--vault` names. */
@@ -93,7 +94,7 @@ const remember = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =
     message: slot === 'identity' ? 'Identity passphrase' : 'Master password',
   });
   const file = fileFor(slot, newArgv);
-  check(slot, file, newArgv, passphrase);
+  await check(slot, file, newArgv, passphrase);
   try {
     store.set(accountFor(slot, file), labelFor(slot), passphrase);
   } catch (error) {

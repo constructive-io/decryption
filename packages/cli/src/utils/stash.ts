@@ -48,12 +48,12 @@ export interface Keychain {
 
 export const hasIdentity = (): boolean => existsSync(identityPath());
 
-export const saveIdentity = (
+export const saveIdentity = async (
   identity: Identity,
   passphrase: string,
   kdf: KdfProfile | KdfParams = 'moderate'
-): StoredIdentity => {
-  const stored = sealIdentity(identity, passphrase, kdf);
+): Promise<StoredIdentity> => {
+  const stored = await sealIdentity(identity, passphrase, kdf);
   writeJson(identityPath(), stored);
   return stored;
 };
@@ -65,7 +65,7 @@ export const readStoredIdentity = (): StoredIdentity => {
   return readJson<StoredIdentity>(identityPath());
 };
 
-export const loadIdentity = (passphrase: string): Identity =>
+export const loadIdentity = async (passphrase: string): Promise<Identity> =>
   openIdentity(readStoredIdentity(), passphrase);
 
 export const readKeychain = (): Keychain =>

@@ -7,5 +7,6 @@ const { passphrase, salt, params } = workerData as {
   salt: Uint8Array;
   params: KdfParams;
 };
-const key = deriveKey(passphrase, salt, params);
-parentPort!.postMessage(key, [key.buffer as ArrayBuffer]);
+void deriveKey(passphrase, salt, params).then((key) => {
+  parentPort!.postMessage(key, [key.buffer as ArrayBuffer]);
+});

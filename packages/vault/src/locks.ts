@@ -70,11 +70,11 @@ export class VaultLockError extends Error {
 /** A fresh vault key, as the string a vault is opened with. */
 export const generateVaultKey = (): string => bytesToHex(randomBytes(32));
 
-export const passphraseSlot = (
+export const passphraseSlot = async (
   vaultKey: string,
   passphrase: string,
   kdf: KdfProfile | KdfParams = 'moderate'
-): PassphraseSlot => ({ type: 'passphrase', wrapped: encryptToString(vaultKey, passphrase, { kdf }) });
+): Promise<PassphraseSlot> => ({ type: 'passphrase', wrapped: await encryptToString(vaultKey, passphrase, { kdf }) });
 
 export const recipientSlot = (vaultKey: string, recipient: string, label?: string): RecipientSlot => {
   const publicKey = recipientFromString(recipient);
@@ -115,7 +115,7 @@ export const slotsOf = <T extends SlotType>(lock: VaultLock, type: T): Extract<V
   lock.slots.filter((slot): slot is Extract<VaultSlot, { type: T }> => slot.type === type);
 
 /** The vault key from the lock's passphrase slot. Throws the envelope's own error on a wrong passphrase. */
-export const unlockWithPassphrase = (lock: VaultLock, passphrase: string): string => {
+export const unlockWithPassphrase = async (lock: VaultLock, passphrase: string): Promise<string> => {
   const [slot] = slotsOf(lock, 'passphrase');
   if (!slot) throw new VaultLockError(`vault "${lock.name}" does not unlock with a passphrase`);
   return decryptFromString(slot.wrapped, passphrase);
@@ -171,16 +171,25 @@ export interface RewrapSecrets {
  * vault slots are kept, and the caller writes the new key to the item they point at. Dropping a
  * slot before calling this is how someone loses access: the key they hold opens nothing new.
  */
-export const rewrapLock = (lock: VaultLock, vaultKey: string, secrets: RewrapSecrets = {}): VaultLock => ({
-  ...lock,
-  slots: lock.slots.map((slot) => {
-    if (slot.type === 'recipient') return recipientSlot(vaultKey, slot.recipient, slot.label);
-    if (slot.type === 'vault') return slot;
-    if (secrets.passphrase === undefined) {
-      throw new VaultLockError(
-        `vault "${lock.name}" also unlocks with a passphrase, which is needed to seal it again`
-      );
+export const rewrapLock = async (
+  lock: VaultLock,
+  vaultKey: string,
+  secrets: RewrapSecrets = {}
+): Promise<VaultLock> => {
+  const slots: VaultSlot[] = [];
+  for (const slot of lock.slots) {
+    if (slot.type === 'recipient') {
+      slots.push(recipientSlot(vaultKey, slot.recipient, slot.label));
+    } else if (slot.type === 'vault') {
+      slots.push(slot);
+    } else {
+      if (secrets.passphrase === undefined) {
+        throw new VaultLockError(
+          `vault "${lock.name}" also unlocks with a passphrase, which is needed to seal it again`
+        );
+      }
+      slots.push(await passphraseSlot(vaultKey, secrets.passphrase, secrets.kdf));
     }
-    return passphraseSlot(vaultKey, secrets.passphrase, secrets.kdf);
-  }),
-});
+  }
+  return { ...lock, slots };
+};

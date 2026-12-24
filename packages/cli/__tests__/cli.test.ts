@@ -6,8 +6,6 @@ import { join } from 'path';
 
 import { dispatch, EXIT, options } from '../src';
 
-// Argon2id in pure JavaScript is slow under jest even at the minimum cost, and several tests
-// derive a handful of keys each.
 jest.setTimeout(300000);
 
 /** Armored envelopes are prefixed rather than PEM-wrapped. */
@@ -637,7 +635,7 @@ describe('cosmology', () => {
         `cosmology upgrade --in ${blob} --salt-file ${salt} --out ${upgraded} --kdf ${FAST_KDF} --passphrase-file ${pass}`
       )
     ).toBe(0);
-    expect(decryptFromString(readFileSync(upgraded, 'utf8').trim(), 'modern')).toBe(
+    await expect(decryptFromString(readFileSync(upgraded, 'utf8').trim(), 'modern')).resolves.toBe(
       'legacy plaintext'
     );
   });

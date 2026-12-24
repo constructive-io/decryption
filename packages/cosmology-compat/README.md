@@ -48,7 +48,7 @@ const plaintext = decrypt(salt, oldCiphertext);
 const mnemonic = decryptWithEncryptedSalt(salt, encryptedSalt, encryptedWallet);
 
 // One-way door onto the modern format
-const modern = upgradeEnvelopeToString(oldCiphertext, salt, newPassphrase);
+const modern = await upgradeEnvelopeToString(oldCiphertext, salt, newPassphrase);
 ```
 
 Raw CryptoJS compatibility, if you have blobs that never went through `@cosmology/core`:

@@ -66,8 +66,8 @@ const encryptCmd = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void>
   const salt = base64.encode(saltBytes);
   const bundle: SaltBundle = {
     dcrypt: 1,
-    salt: encryptToString(salt, passphrase, { aad: 'dcrypt-salt', kdf: resolveKdf(newArgv.kdf) }),
-    ciphertext: encryptToString(plaintext, salt, {
+    salt: await encryptToString(salt, passphrase, { aad: 'dcrypt-salt', kdf: resolveKdf(newArgv.kdf) }),
+    ciphertext: await encryptToString(plaintext, salt, {
       aad: 'dcrypt-salt-payload',
       kdf: resolveKdf(newArgv.kdf),
     }),
@@ -87,8 +87,8 @@ const decryptCmd = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void>
   const { first, newArgv } = takeFirst(argv);
   const bundle = loadBundle(newArgv, first);
   const passphrase = await resolvePassphrase(newArgv, prompter);
-  const salt = decryptFromString(bundle.salt, passphrase, { aad: 'dcrypt-salt' });
-  writeOutput(newArgv, decryptFromString(bundle.ciphertext, salt, { aad: 'dcrypt-salt-payload' }));
+  const salt = await decryptFromString(bundle.salt, passphrase, { aad: 'dcrypt-salt' });
+  writeOutput(newArgv, await decryptFromString(bundle.ciphertext, salt, { aad: 'dcrypt-salt-payload' }));
 };
 
 const loadBundle = (argv: ParsedArgs, inline?: string): SaltBundle => {

@@ -22,31 +22,31 @@ describe('vault locks', () => {
   const bob = generateIdentity();
   const key = generateVaultKey();
 
-  it('opens with any one of its slots', () => {
+  it('opens with any one of its slots', async () => {
     const lock = createLock('work', [
-      passphraseSlot(key, 'correct horse', FAST),
+      await passphraseSlot(key, 'correct horse', FAST),
       recipientSlot(key, recipientToString(alice.publicKey), 'alice'),
       recipientSlot(key, recipientToString(bob.publicKey)),
     ]);
     const stored = parseLock(JSON.stringify(lock));
-    expect(unlockWithPassphrase(stored, 'correct horse')).toBe(key);
+    await expect(unlockWithPassphrase(stored, 'correct horse')).resolves.toBe(key);
     expect(unlockWithIdentity(stored, alice)).toBe(key);
     expect(unlockWithIdentity(stored, bob)).toBe(key);
     expect(JSON.stringify(stored)).not.toContain(key);
   });
 
-  it('refuses a wrong passphrase and a key it was not shared with', () => {
+  it('refuses a wrong passphrase and a key it was not shared with', async () => {
     const lock = createLock('work', [
-      passphraseSlot(key, 'correct horse', FAST),
+      await passphraseSlot(key, 'correct horse', FAST),
       recipientSlot(key, recipientToString(alice.publicKey)),
     ]);
-    expect(() => unlockWithPassphrase(lock, 'wrong horse')).toThrow();
+    await expect(unlockWithPassphrase(lock, 'wrong horse')).rejects.toThrow();
     expect(() => unlockWithIdentity(lock, bob)).toThrow(/not a recipient/);
     expect(isRecipient(lock, alice.publicKey)).toBe(true);
     expect(isRecipient(lock, bob.publicKey)).toBe(false);
   });
 
-  it('seals a lock again under a new key, without the people who were dropped', () => {
+  it('seals a lock again under a new key, without the people who were dropped', async () => {
     const shared = createLock('work', [
       recipientSlot(key, recipientToString(alice.publicKey), 'alice'),
       recipientSlot(key, recipientToString(bob.publicKey), 'bob'),
@@ -54,17 +54,18 @@ describe('vault locks', () => {
     ]);
     const bobSlot = findRecipient(shared, 'bob');
     const next = generateVaultKey();
-    const rotated = rewrapLock({ ...shared, slots: shared.slots.filter((slot) => slot !== bobSlot) }, next);
+    const rotated = await rewrapLock({ ...shared, slots: shared.slots.filter((slot) => slot !== bobSlot) }, next);
     expect(unlockWithIdentity(rotated, alice)).toBe(next);
     expect(() => unlockWithIdentity(rotated, bob)).toThrow(/not a recipient/);
     expect(rotated.slots).toContainEqual(vaultRefSlot('personal', 'item-1'));
   });
 
-  it('needs the passphrase to seal a passphrase slot again', () => {
-    const lock = createLock('work', [passphraseSlot(key, 'correct horse', FAST)]);
+  it('needs the passphrase to seal a passphrase slot again', async () => {
+    const lock = createLock('work', [await passphraseSlot(key, 'correct horse', FAST)]);
     const next = generateVaultKey();
-    expect(() => rewrapLock(lock, next)).toThrow(/passphrase/);
-    expect(unlockWithPassphrase(rewrapLock(lock, next, { passphrase: 'correct horse', kdf: FAST }), 'correct horse')).toBe(next);
+    await expect(rewrapLock(lock, next)).rejects.toThrow(/passphrase/);
+    const rotated = await rewrapLock(lock, next, { passphrase: 'correct horse', kdf: FAST });
+    await expect(unlockWithPassphrase(rotated, 'correct horse')).resolves.toBe(next);
   });
 
   it('keeps one slot per holder', () => {

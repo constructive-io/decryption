@@ -22,6 +22,7 @@ import {
   mkdirSync,
   promises as fs,
   readFileSync,
+  rmSync,
   watch,
   writeFileSync,
 } from 'fs';
@@ -368,11 +369,17 @@ export class VaultService {
     const passphrase = randomBytes(32).toString('base64url');
     const identity = generateIdentity();
     try {
-      const stored = sealIdentity(identity, passphrase);
+      const stored = await sealIdentity(identity, passphrase);
+      this.personal();
       const file = identityFilePath();
       mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, JSON.stringify(stored, null, 2) + '\n', { mode: 0o600 });
-      await this.rememberIdentity(passphrase);
+      writeFileSync(file, JSON.stringify(stored, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+      try {
+        await this.rememberIdentity(passphrase);
+      } catch (error) {
+        rmSync(file, { force: true });
+        throw error;
+      }
       return stored.recipient;
     } finally {
       identity.privateKey.fill(0);
@@ -383,7 +390,8 @@ export class VaultService {
   async adoptIdentity(passphrase: string): Promise<void> {
     const file = identityFilePath();
     if (!existsSync(file)) throw new Error('there is no personal key on this computer yet');
-    openIdentity(JSON.parse(readFileSync(file, 'utf8')) as StoredIdentity, passphrase).privateKey.fill(0);
+    const identity = await openIdentity(JSON.parse(readFileSync(file, 'utf8')) as StoredIdentity, passphrase);
+    identity.privateKey.fill(0);
     await this.rememberIdentity(passphrase);
   }
 

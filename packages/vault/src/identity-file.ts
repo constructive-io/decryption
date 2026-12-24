@@ -13,15 +13,15 @@ export interface StoredIdentity {
   encrypted: string;
 }
 
-export const sealIdentity = (
+export const sealIdentity = async (
   identity: Identity,
   passphrase: string,
   kdf: KdfProfile | KdfParams = 'moderate'
-): StoredIdentity => ({
+): Promise<StoredIdentity> => ({
   version: 1,
   recipient: recipientToString(identity.publicKey),
-  encrypted: encryptToString(identityToString(identity), passphrase, { kdf }),
+  encrypted: await encryptToString(identityToString(identity), passphrase, { kdf }),
 });
 
-export const openIdentity = (stored: StoredIdentity, passphrase: string): Identity =>
-  identityFromString(decryptFromString(stored.encrypted, passphrase));
+export const openIdentity = async (stored: StoredIdentity, passphrase: string): Promise<Identity> =>
+  identityFromString(await decryptFromString(stored.encrypted, passphrase));

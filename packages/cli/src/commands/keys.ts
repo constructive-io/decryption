@@ -57,7 +57,7 @@ const generate = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =
     confirm: true,
     message: 'Passphrase to protect the identity',
   });
-  const stored = saveIdentity(identity, passphrase, resolveKdf(argv.kdf));
+  const stored = await saveIdentity(identity, passphrase, resolveKdf(argv.kdf));
   identity.privateKey.fill(0);
 
   emit(argv, { recipient: stored.recipient, path: identityPath() }, () =>
@@ -72,7 +72,7 @@ const show = (argv: ParsedArgs): void => {
 
 const verify = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const passphrase = await resolvePassphrase(argv, prompter, { remembered: 'identity' });
-  const identity = loadIdentity(passphrase);
+  const identity = await loadIdentity(passphrase);
   const recipient = recipientToString(identity.publicKey);
   identity.privateKey.fill(0);
   emit(argv, { ok: true, recipient }, () => `ok — ${recipient}`);
