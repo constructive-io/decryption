@@ -2,7 +2,7 @@ import { AccountManager } from '@decryption/accounts';
 import { decryptFromString, encryptToString } from '@decryption/core';
 import { decrypt as legacyDecrypt } from '@decryption/cosmology-compat';
 import { combineToString, splitToStrings } from '@decryption/shamir';
-import type { Vault } from '@decryption/vault';
+import { DEFAULT_VAULT, type Vault } from '@decryption/vault';
 import { createWallet, deriveAccounts, WordCount } from '@decryption/wallet';
 import { BrowserWindow, ipcMain, shell } from 'electron';
 import { existsSync } from 'fs';
@@ -411,20 +411,26 @@ export const registerIpc = (service: VaultService, agents: AgentService): void =
   // ─── agents ───
   // The renderer manages sharing and grants; it can never answer a request or
   // read what was released. Approval happens in a native dialog in main.
+  // Only the personal vault is lent from: what a shared vault holds travels to
+  // everyone it is shared with, and this choice must stay on this computer.
   handle(CHANNELS.agentsStatus, () => agents.status());
   handle(CHANNELS.agentsSetEnabled, (enabled: boolean) => agents.setEnabled(enabled === true));
   handle(CHANNELS.agentsShared, async () => {
-    const vault = service.current();
+    const vault = service.personal();
     const shared = new Set(await vault.agentAccessItemIds());
     return (await vault.listItems()).filter((item) => shared.has(item.id));
   });
   handle(CHANNELS.agentsIsShared, async (itemId: string) =>
-    (await service.current().agentAccessItemIds()).includes(assertString(itemId))
+    service.activeName() === DEFAULT_VAULT
+      ? (await service.personal().agentAccessItemIds()).includes(assertString(itemId))
+      : null
   );
   handle(CHANNELS.agentsSetShared, async (itemId: string, shared: boolean) => {
-    await service.current().setAgentAccess(assertString(itemId), shared === true);
+    const vault = service.personal();
+    await vault.setAgentAccess(assertString(itemId), shared === true);
     if (shared !== true) agents.forgetItem(itemId);
-    service.scheduleSave();
+    // on disk before this returns: a crash cannot bring back what was just taken away
+    await vault.save();
   });
   handle(CHANNELS.agentsGrants, () => agents.grants());
   handle(CHANNELS.agentsRevoke, (grantId: string) => agents.revoke(assertString(grantId)));

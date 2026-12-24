@@ -1,4 +1,5 @@
 export * from './broker';
+export * from './display';
 export * from './grants';
 export * from './protocol';
 export * from './socket-path';

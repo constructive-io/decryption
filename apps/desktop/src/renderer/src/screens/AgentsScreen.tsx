@@ -65,7 +65,8 @@ export const AgentsScreen = () => {
     // keep the countdowns honest, and drop grants as they expire
     const timer = setInterval(() => {
       setTick((n) => n + 1);
-      void dcrypt.agents.grants().then(setGrants);
+      // a vault that locked meanwhile answers with an error; the lock screen says the rest
+      void dcrypt.agents.grants().then(setGrants, () => undefined);
     }, 30_000);
     return () => {
       stop();
@@ -86,11 +87,19 @@ export const AgentsScreen = () => {
     }
   };
 
-  const unshare = async (item: VaultItem) => {
-    await dcrypt.agents.setShared(item.id, false);
-    toast.success(`Agents can no longer ask for “${item.title}”`);
+  /** Run one change, say so if it failed, and show the state as it now is either way. */
+  const act = async (change: () => Promise<void>, done?: string) => {
+    try {
+      await change();
+      if (done) toast.success(done);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
     await refresh();
   };
+
+  const unshare = (item: VaultItem) =>
+    act(() => dcrypt.agents.setShared(item.id, false), `Agents can no longer ask for “${item.title}”`);
 
   const stateLine = !status
     ? ''
@@ -128,7 +137,7 @@ export const AgentsScreen = () => {
         <CardContent className="flex flex-col gap-2 text-sm">
           <span className={status?.error ? 'text-destructive' : 'text-muted-foreground'}>{stateLine}</span>
           <p className="text-muted-foreground">
-            Locking the vault, or quitting dcrypt, cuts every agent off at once.
+            Locking Decryption, or quitting it, cuts every agent off at once.
           </p>
         </CardContent>
       </Card>
@@ -137,8 +146,8 @@ export const AgentsScreen = () => {
         <CardHeader>
           <CardTitle>How an agent asks</CardTitle>
           <CardDescription>
-            The secret goes into that command’s environment only. It is never printed, and never
-            written to disk.
+            The dcrypt command puts the secret into that one command’s environment. It does not
+            print it or write it to disk.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -160,14 +169,15 @@ export const AgentsScreen = () => {
         <CardHeader>
           <CardTitle>Shared items</CardTitle>
           <CardDescription>
-            The only items an agent can ask for. Everything else stays invisible to them — they
-            cannot even tell it exists.
+            The only items an agent can ask for, all from your personal vault. Everything else
+            stays invisible to them: they cannot even tell it exists.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {shared.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              Nothing is shared. Open an item in the Vault and turn on “Agents may use this”.
+              Nothing is shared. Open an item of your personal vault and turn on “Agents may use
+              this”.
             </p>
           ) : (
             shared.map((item) => (
@@ -196,7 +206,7 @@ export const AgentsScreen = () => {
               </CardDescription>
             </div>
             {grants.length > 0 && (
-              <Button variant="outline" size="sm" onClick={() => void dcrypt.agents.revokeAll().then(refresh)}>
+              <Button variant="outline" size="sm" onClick={() => void act(() => dcrypt.agents.revokeAll())}>
                 Revoke all
               </Button>
             )}
@@ -216,7 +226,7 @@ export const AgentsScreen = () => {
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <span className="text-xs text-muted-foreground">{minutesLeft(grant.expiresAt)}</span>
-                  <Button variant="ghost" size="sm" onClick={() => void dcrypt.agents.revoke(grant.id).then(refresh)}>
+                  <Button variant="ghost" size="sm" onClick={() => void act(() => dcrypt.agents.revoke(grant.id))}>
                     Revoke
                   </Button>
                 </div>

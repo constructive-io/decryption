@@ -6,6 +6,7 @@ import {
   AgentProtocolError,
   AgentRequest,
   AgentResponse,
+  ASK_TIMEOUT_MS,
   MAX_REQUEST_BYTES,
   parseRequest,
 } from './protocol';
@@ -17,6 +18,23 @@ export class AgentUnavailableError extends Error {
     this.name = 'AgentUnavailableError';
   }
 }
+
+/** This platform has no way yet to keep the endpoint to one user. */
+export class AgentUnsupportedError extends Error {
+  constructor() {
+    super('lending secrets to agents is not available on Windows yet');
+    this.name = 'AgentUnsupportedError';
+  }
+}
+
+/**
+ * Windows is refused on both ends rather than served over a named pipe: a
+ * pipe is not limited to its owner unless it is created with an access list
+ * saying so, and nothing here can check who is on the other end.
+ */
+const assertSupported = (): void => {
+  if (process.platform === 'win32') throw new AgentUnsupportedError();
+};
 
 /** Another process is already serving on this socket. */
 export class AgentAlreadyServingError extends Error {
@@ -33,12 +51,11 @@ export interface AgentServer {
 
 export interface ServeOptions {
   socketPath: string;
-  handle(request: AgentRequest): Promise<AgentResponse>;
+  /** `context.signal` aborts when the caller's connection closes before it was answered. */
+  handle(request: AgentRequest, context: { signal: AbortSignal }): Promise<AgentResponse>;
   /** How long a client may take to send its request. Default 10s. */
   requestTimeoutMs?: number;
 }
-
-const isWindowsPipe = (socketPath: string): boolean => socketPath.startsWith('\\\\.\\pipe\\');
 
 const canConnect = (socketPath: string): Promise<boolean> =>
   new Promise((resolve) => {
@@ -51,29 +68,35 @@ const canConnect = (socketPath: string): Promise<boolean> =>
   });
 
 /**
- * Serve agent requests on a Unix socket (or Windows named pipe). The socket's
- * directory is created 0700 and the socket chmod 0600, so only this user's
- * processes can connect; a stale socket from a crashed app is replaced, a live
- * one is refused.
+ * Serve agent requests on a Unix socket. The socket's directory is created
+ * 0700 and the socket chmod 0600, so only this user's processes can connect; a
+ * stale socket from a crashed app is replaced, a live one is refused.
  */
 export const serveAgent = async (options: ServeOptions): Promise<AgentServer> => {
+  assertSupported();
   const { socketPath, handle, requestTimeoutMs = 10_000 } = options;
 
-  if (!isWindowsPipe(socketPath)) {
-    const dir = path.dirname(socketPath);
-    await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-    await fs.chmod(dir, 0o700);
-    const existing = await fs.lstat(socketPath).catch((): null => null);
-    if (existing) {
-      if (!existing.isSocket()) throw new Error(`${socketPath} exists and is not a socket`);
-      if (await canConnect(socketPath)) throw new AgentAlreadyServingError(socketPath);
-      await fs.unlink(socketPath);
-    }
+  const dir = path.dirname(socketPath);
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  await fs.chmod(dir, 0o700);
+  const existing = await fs.lstat(socketPath).catch((): null => null);
+  if (existing) {
+    if (!existing.isSocket()) throw new Error(`${socketPath} exists and is not a socket`);
+    if (await canConnect(socketPath)) throw new AgentAlreadyServingError(socketPath);
+    await fs.unlink(socketPath);
   }
 
+  const sockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
     let buffer = '';
     let done = false;
+    // whoever is working on this request learns when its caller is gone
+    const gone = new AbortController();
+    sockets.add(socket);
+    socket.on('close', () => {
+      sockets.delete(socket);
+      gone.abort();
+    });
     socket.setEncoding('utf8');
     socket.setTimeout(requestTimeoutMs, () => socket.destroy());
 
@@ -102,7 +125,7 @@ export const serveAgent = async (options: ServeOptions): Promise<AgentServer> =>
         reply({ ok: false, code: 'bad_request', message });
         return;
       }
-      handle(request).then(reply, (error: unknown) =>
+      handle(request, { signal: gone.signal }).then(reply, (error: unknown) =>
         reply({ ok: false, code: 'internal', message: error instanceof Error ? error.message : String(error) })
       );
     });
@@ -116,27 +139,31 @@ export const serveAgent = async (options: ServeOptions): Promise<AgentServer> =>
       resolve();
     });
   });
-  if (!isWindowsPipe(socketPath)) await fs.chmod(socketPath, 0o600);
+  await fs.chmod(socketPath, 0o600);
 
   return {
     socketPath,
+    // a caller still waiting on a prompt would hold the server open: closing
+    // hangs up on every connection, which also tells its request to stop
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());
+        for (const socket of sockets) socket.destroy();
       }),
   };
 };
 
 export interface AskOptions {
   socketPath: string;
-  /** Overall deadline, approval included. Default 3 minutes. */
+  /** Overall deadline, approval included. Default: {@link ASK_TIMEOUT_MS}. */
   timeoutMs?: number;
 }
 
 /** Send one request and wait for its response. */
 export const askAgent = (request: AgentRequest, options: AskOptions): Promise<AgentResponse> => {
-  const { socketPath, timeoutMs = 180_000 } = options;
+  const { socketPath, timeoutMs = ASK_TIMEOUT_MS } = options;
   return new Promise((resolve, reject) => {
+    assertSupported();
     const socket = net.connect(socketPath);
     let buffer = '';
     let settled = false;

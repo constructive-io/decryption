@@ -206,6 +206,23 @@ describe('Vault', () => {
     await reopened.lock();
   });
 
+  it('writes overlapping saves one after another, each a whole snapshot', async () => {
+    const file = path.join(dir, 'overlap.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const saves: Promise<void>[] = [];
+    for (let i = 0; i < 4; i++) {
+      await vault.createItem('note', `Note ${i}`);
+      saves.push(vault.save());
+    }
+    await Promise.all(saves);
+    expect((await fs.readdir(dir)).filter((name) => name.startsWith('overlap.dcrypt.'))).toEqual([]);
+    await vault.discard();
+
+    const reopened = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    expect(await reopened.listItems()).toHaveLength(4);
+    await reopened.lock();
+  });
+
   it('records reveals in the audit log', async () => {
     const file = path.join(dir, 'audit.dcrypt');
     const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });

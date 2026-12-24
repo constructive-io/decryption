@@ -4,7 +4,17 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 
-import { AgentAlreadyServingError, AgentUnavailableError, askAgent, serveAgent } from '../src';
+import {
+  AgentAlreadyServingError,
+  AgentResponse,
+  AgentUnavailableError,
+  AgentUnsupportedError,
+  APPROVAL_TIMEOUT_MS,
+  ASK_TIMEOUT_MS,
+  askAgent,
+  MAX_WAITING_REQUESTS,
+  serveAgent,
+} from '../src';
 
 let dir: string;
 let socketPath: string;
@@ -18,9 +28,13 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+// the endpoint is a Unix socket; Windows is refused outright (see the last test)
 const unix = process.platform === 'win32' ? it.skip : it;
+const onUnix = process.platform === 'win32' ? describe.skip : describe;
 
-describe('serveAgent / askAgent', () => {
+const never = (): Promise<AgentResponse> => new Promise(() => undefined);
+
+onUnix('serveAgent / askAgent', () => {
   it('round-trips a request', async () => {
     const server = await serveAgent({
       socketPath,
@@ -84,5 +98,66 @@ describe('serveAgent / askAgent', () => {
     const second = await serveAgent({ socketPath, handle: async () => ({ ok: true, op: 'status', unlocked: false }) });
     expect(await askAgent({ v: 1, op: 'status' }, { socketPath })).toMatchObject({ unlocked: false });
     await second.close();
+  });
+
+  it('tells the handler when the caller hangs up before it was answered', async () => {
+    let signal: AbortSignal | undefined;
+    const server = await serveAgent({
+      socketPath,
+      handle: (_request, context) => {
+        signal = context.signal;
+        return never();
+      },
+    });
+    try {
+      const asking = askAgent({ v: 1, op: 'status' }, { socketPath, timeoutMs: 50 });
+      await expect(asking).rejects.toThrow('timed out');
+      while (!signal?.aborted) await new Promise((r) => setImmediate(r));
+      expect(signal.aborted).toBe(true);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('closes at once even while a caller is still waiting, and that caller is told', async () => {
+    let signal: AbortSignal | undefined;
+    let entered = (): void => undefined;
+    const handling = new Promise<void>((resolve) => (entered = resolve));
+    const server = await serveAgent({
+      socketPath,
+      handle: (_request, context) => {
+        signal = context.signal;
+        entered();
+        return never();
+      },
+    });
+    const asking = askAgent({ v: 1, op: 'status' }, { socketPath });
+    asking.catch((): void => undefined);
+    await handling;
+
+    await server.close();
+
+    await expect(asking).rejects.toThrow();
+    expect(signal?.aborted).toBe(true);
+    await expect(askAgent({ v: 1, op: 'status' }, { socketPath })).rejects.toBeInstanceOf(AgentUnavailableError);
+  });
+
+  it('gives a caller long enough to be last in a full line of prompts', () => {
+    expect(ASK_TIMEOUT_MS).toBeGreaterThan(MAX_WAITING_REQUESTS * APPROVAL_TIMEOUT_MS);
+  });
+});
+
+describe('on Windows', () => {
+  const real = process.platform;
+  beforeEach(() => Object.defineProperty(process, 'platform', { value: 'win32', configurable: true }));
+  afterEach(() => Object.defineProperty(process, 'platform', { value: real, configurable: true }));
+
+  it('refuses to serve or to ask, rather than use an endpoint it cannot keep private', async () => {
+    await expect(
+      serveAgent({ socketPath: 'unused', handle: async () => ({ ok: true, op: 'status', unlocked: true }) })
+    ).rejects.toBeInstanceOf(AgentUnsupportedError);
+    await expect(askAgent({ v: 1, op: 'status' }, { socketPath: 'unused' })).rejects.toBeInstanceOf(
+      AgentUnsupportedError
+    );
   });
 });

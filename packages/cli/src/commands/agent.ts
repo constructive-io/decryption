@@ -1,6 +1,7 @@
 import {
   AgentResponse,
   AgentUnavailableError,
+  AgentUnsupportedError,
   askAgent,
   defaultSocketPath,
   parseSecretSpec,
@@ -71,6 +72,7 @@ const ask: typeof askAgent = async (request, options) => {
     return await askAgent(request, options);
   } catch (error) {
     if (error instanceof AgentUnavailableError) throw new CliError(error.message, EXIT.notFound);
+    if (error instanceof AgentUnsupportedError) throw new CliError(error.message);
     throw error;
   }
 };
@@ -83,6 +85,7 @@ const status = async (argv: ParsedArgs): Promise<void> => {
     if (response.ok === false) throw failure(response);
     if (response.op === 'status') unlocked = response.unlocked;
   } catch (error) {
+    if (error instanceof AgentUnsupportedError) throw new CliError(error.message);
     if (!(error instanceof AgentUnavailableError)) throw error;
   }
   const serving = unlocked !== null;

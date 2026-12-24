@@ -1,4 +1,14 @@
-import { AgentBroker, AgentRequest, ApprovalRequest, BrokerVault, Decision, GrantStore } from '../src';
+import {
+  AgentBroker,
+  AgentRequest,
+  ApprovalRequest,
+  BrokerVault,
+  Decision,
+  GrantStore,
+  MAX_PROMPT_COMMAND,
+  MAX_PROMPT_SECRETS,
+  RequestContext,
+} from '../src';
 
 interface FakeItem {
   id: string;
@@ -26,7 +36,7 @@ const makeVault = (items: FakeItem[]) => {
       return item.fields[field].value;
     },
   };
-  return { vault, reveals, lock: () => (unlocked = false) };
+  return { vault, reveals, lock: () => (unlocked = false), unlock: () => (unlocked = true) };
 };
 
 const items = (): FakeItem[] => [
@@ -53,19 +63,32 @@ const request = (secrets: { env: string; item: string; field?: string }[], cwd =
   secrets,
 });
 
-const setup = (decision: Decision | (() => Promise<Decision>) = 'once') => {
+const setup = (decision: Decision | ((context: RequestContext) => Promise<Decision>) = 'once') => {
   const fake = makeVault(items());
   let now = 1_000_000;
   const asked: ApprovalRequest[] = [];
   const broker = new AgentBroker({
     vault: fake.vault,
     grants: new GrantStore(() => now),
-    approve: async (req) => {
+    approve: async (req, context) => {
       asked.push(req);
-      return typeof decision === 'function' ? decision() : decision;
+      return typeof decision === 'function' ? decision(context) : decision;
     },
   });
   return { ...fake, broker, asked, advance: (ms: number) => (now += ms) };
+};
+
+/** A prompt the test answers by hand, to place events while it is open. */
+const heldPrompt = () => {
+  const open: { context: RequestContext; answer(decision: Decision): void }[] = [];
+  const decide = (context: RequestContext) =>
+    new Promise<Decision>((resolve) => {
+      open.push({ context, answer: resolve });
+    });
+  const shown = async (count = 1): Promise<void> => {
+    while (open.length < count) await new Promise((r) => setImmediate(r));
+  };
+  return { open, decide, shown };
 };
 
 describe('AgentBroker', () => {
@@ -182,5 +205,147 @@ describe('AgentBroker', () => {
     const settled = await Promise.all(results);
     expect(settled.filter((r) => r.ok)).toHaveLength(4);
     expect(maxOpen).toBe(1);
+  });
+});
+
+describe('AgentBroker, when things change under an open prompt', () => {
+  it('releases nothing and leaves no grant when the vault locked and reopened before the answer', async () => {
+    const prompt = heldPrompt();
+    const { broker, reveals, lock, unlock, asked } = setup(prompt.decide);
+    const pending = broker.handle(request([{ env: 'T', item: 'GitHub' }]));
+    await prompt.shown();
+
+    // what the host does on a lock; the person then unlocks again with the prompt still up
+    lock();
+    broker.invalidate();
+    unlock();
+    expect(prompt.open[0].context.signal.aborted).toBe(true);
+    prompt.open[0].answer('grant');
+
+    expect(await pending).toMatchObject({ ok: false, code: 'locked' });
+    expect(reveals).toEqual([]);
+    expect(broker.grants.list()).toEqual([]);
+
+    // and the next request asks afresh instead of riding on that answer
+    prompt.open.length = 0;
+    const next = broker.handle(request([{ env: 'T', item: 'GitHub' }]));
+    await prompt.shown();
+    prompt.open[0].answer('once');
+    expect(await next).toMatchObject({ ok: true });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('leaves no grant when the vault is still locked as the answer arrives', async () => {
+    const prompt = heldPrompt();
+    const { broker, lock, unlock } = setup(prompt.decide);
+    const pending = broker.handle(request([{ env: 'T', item: 'GitHub' }]));
+    await prompt.shown();
+    lock();
+    prompt.open[0].answer('grant');
+    expect(await pending).toMatchObject({ ok: false, code: 'locked' });
+    unlock();
+    expect(broker.grants.list()).toEqual([]);
+  });
+
+  it('never shows a request that was still waiting its turn when the session ended', async () => {
+    const prompt = heldPrompt();
+    const { broker, asked, reveals } = setup(prompt.decide);
+    const first = broker.handle(request([{ env: 'T', item: 'GitHub' }]));
+    const second = broker.handle(request([{ env: 'P', item: 'Database', field: 'password' }]));
+    await prompt.shown();
+
+    broker.invalidate();
+    prompt.open[0].answer('once');
+
+    expect(await first).toMatchObject({ ok: false, code: 'locked' });
+    expect(await second).toMatchObject({ ok: false, code: 'locked' });
+    expect(asked).toHaveLength(1);
+    expect(reveals).toEqual([]);
+  });
+
+  it('tells the prompt when the caller hangs up, and then releases nothing', async () => {
+    const prompt = heldPrompt();
+    const { broker, reveals } = setup(prompt.decide);
+    const caller = new AbortController();
+    const pending = broker.handle(request([{ env: 'T', item: 'GitHub' }]), { signal: caller.signal });
+    await prompt.shown();
+
+    caller.abort();
+    expect(prompt.open[0].context.signal.aborted).toBe(true);
+    // even an approval that slips in after the caller left counts for nothing
+    prompt.open[0].answer('grant');
+
+    expect(await pending).toMatchObject({ ok: false, code: 'denied' });
+    expect(reveals).toEqual([]);
+    expect(broker.grants.list()).toEqual([]);
+  });
+
+  it('never shows a request whose caller left while it waited its turn', async () => {
+    const prompt = heldPrompt();
+    const { broker, asked } = setup(prompt.decide);
+    const caller = new AbortController();
+    const first = broker.handle(request([{ env: 'T', item: 'GitHub' }]));
+    const second = broker.handle(request([{ env: 'P', item: 'Database', field: 'password' }]), {
+      signal: caller.signal,
+    });
+    await prompt.shown();
+    caller.abort();
+    prompt.open[0].answer('once');
+    expect(await first).toMatchObject({ ok: true });
+    expect(await second).toMatchObject({ ok: false, code: 'denied' });
+    expect(asked).toHaveLength(1);
+  });
+
+  it('stops part-way when the vault locks between two secrets, and hands back neither', async () => {
+    const { broker, vault, lock } = setup('once');
+    const reveal = vault.reveal;
+    vault.reveal = async (itemId, field, actor) => {
+      const value = await reveal(itemId, field, actor);
+      lock();
+      return value;
+    };
+    const response = await broker.handle(
+      request([{ env: 'T', item: 'GitHub' }, { env: 'P', item: 'Database', field: 'password' }])
+    );
+    expect(response).toMatchObject({ ok: false, code: 'locked' });
+    expect(response).not.toHaveProperty('env');
+  });
+});
+
+describe('AgentBroker, what a prompt can show', () => {
+  const long = ['node', '-e', 'x'.repeat(MAX_PROMPT_COMMAND)];
+
+  it('refuses a command too long to show in full, without asking', async () => {
+    const { broker, asked, reveals } = setup('once');
+    const response = await broker.handle({ ...request([{ env: 'T', item: 'GitHub' }]), command: long } as AgentRequest);
+    expect(response).toMatchObject({ ok: false, code: 'bad_request' });
+    expect((response as { message: string }).message).toContain('too long to show in full');
+    expect(asked).toEqual([]);
+    expect(reveals).toEqual([]);
+  });
+
+  it('measures the command as it would be drawn, escapes included', async () => {
+    const { broker, asked } = setup('once');
+    // short as typed, long once every line break is written out
+    const command = ['sh', '-c', '\n'.repeat(MAX_PROMPT_COMMAND / 2 + 1)];
+    expect(
+      await broker.handle({ ...request([{ env: 'T', item: 'GitHub' }]), command } as AgentRequest)
+    ).toMatchObject({ ok: false, code: 'bad_request' });
+    expect(asked).toEqual([]);
+  });
+
+  it('runs a long command under a live grant, where nothing has to be shown', async () => {
+    const { broker, asked } = setup('grant');
+    await broker.handle(request([{ env: 'T', item: 'GitHub' }]));
+    const response = await broker.handle({ ...request([{ env: 'T', item: 'GitHub' }]), command: long } as AgentRequest);
+    expect(response).toMatchObject({ ok: true });
+    expect(asked).toHaveLength(1);
+  });
+
+  it('refuses more secrets than one prompt can list', async () => {
+    const { broker, asked } = setup('once');
+    const many = Array.from({ length: MAX_PROMPT_SECRETS + 1 }, (_, i) => ({ env: `T${i}`, item: 'GitHub' }));
+    expect(await broker.handle(request(many))).toMatchObject({ ok: false, code: 'bad_request' });
+    expect(asked).toEqual([]);
   });
 });

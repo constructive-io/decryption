@@ -1,5 +1,6 @@
+import { displayCommand, MAX_PROMPT_COMMAND, MAX_PROMPT_SECRETS } from './display';
 import { GrantStore } from './grants';
-import { AgentRequest, AgentResponse, ClientInfo } from './protocol';
+import { AgentRequest, AgentResponse, ClientInfo, MAX_WAITING_REQUESTS } from './protocol';
 
 /** What the broker needs from a vault; @decryption/vault's Vault adapts to it. */
 export interface BrokerVault {
@@ -33,10 +34,20 @@ export interface ApprovalRequest {
 /** "once" releases the values for this request only; "grant" also remembers it. */
 export type Decision = 'deny' | 'once' | 'grant';
 
+/** What a request is told about the world around it while it waits. */
+export interface RequestContext {
+  /**
+   * Aborts when the answer can no longer be used: the caller hung up, the
+   * vault locked, or agent access was turned off. A prompt still open then
+   * should close.
+   */
+  signal: AbortSignal;
+}
+
 export interface BrokerOptions {
   vault: BrokerVault;
   /** Ask the person. Resolve 'deny' on timeout or when no one can be asked. */
-  approve(request: ApprovalRequest): Promise<Decision>;
+  approve(request: ApprovalRequest, context: RequestContext): Promise<Decision>;
   grants?: GrantStore;
   /** How long a "grant" decision lasts. Default one hour. */
   grantMs?: number;
@@ -70,28 +81,52 @@ export class AgentBroker {
   private readonly maxQueued: number;
   private queue: Promise<unknown> = Promise.resolve();
   private queued = 0;
+  /** Counts sessions: a request that began in an earlier one is never answered. */
+  private session = 0;
+  private readonly waiting = new Set<AbortController>();
 
   constructor(private readonly options: BrokerOptions) {
     this.grants = options.grants ?? new GrantStore();
     this.grantMs = options.grantMs ?? HOUR;
-    this.maxQueued = options.maxQueued ?? 4;
+    this.maxQueued = options.maxQueued ?? MAX_WAITING_REQUESTS;
   }
 
-  async handle(request: AgentRequest): Promise<AgentResponse> {
+  /**
+   * End the session: every grant goes, and every request still waiting — for
+   * its turn, or on an open prompt — fails. The host calls this whenever the
+   * vault locks and whenever agent access is turned off, so an answer given
+   * to a prompt left open across either one releases nothing and leaves no
+   * grant behind.
+   */
+  invalidate(): void {
+    this.session++;
+    this.grants.clear();
+    for (const request of this.waiting) request.abort();
+  }
+
+  async handle(request: AgentRequest, context?: Partial<RequestContext>): Promise<AgentResponse> {
     try {
       if (request.op === 'status') {
         return { ok: true, op: 'status', unlocked: this.options.vault.isUnlocked() };
       }
-      return { ok: true, op: 'env', env: await this.env(request) };
+      return { ok: true, op: 'env', env: await this.env(request, context?.signal) };
     } catch (error) {
       if (error instanceof BrokerError) return { ok: false, code: error.code, message: error.message };
       return { ok: false, code: 'internal', message: error instanceof Error ? error.message : String(error) };
     }
   }
 
-  private async env(request: Extract<AgentRequest, { op: 'env' }>): Promise<Record<string, string>> {
+  private async env(
+    request: Extract<AgentRequest, { op: 'env' }>,
+    callerGone?: AbortSignal
+  ): Promise<Record<string, string>> {
     const { vault } = this.options;
     if (!vault.isUnlocked()) throw new BrokerError('locked', 'the vault is locked: unlock it in the dcrypt app');
+    const session = this.session;
+    const ended = (): BrokerError | null =>
+      session !== this.session || !vault.isUnlocked()
+        ? new BrokerError('locked', 'the vault was locked, or agent access was turned off, before the request finished')
+        : null;
 
     const shared = await vault.sharedItems();
     const resolved: ApprovalSecret[] = [];
@@ -110,30 +145,73 @@ export class AgentBroker {
     });
 
     if (!resolved.every((secret) => this.grants.covers(scope(secret)))) {
-      const decision = await this.ask({ client: request.client, command: request.command, secrets: resolved });
+      // a person can only agree to what they can read in full
+      const shown = displayCommand(request.command).length;
+      if (shown > MAX_PROMPT_COMMAND) {
+        throw new BrokerError(
+          'bad_request',
+          `the command is too long to show in full when asking for approval (${shown} characters, at most ${MAX_PROMPT_COMMAND}): put it in a script and run that`
+        );
+      }
+      if (resolved.length > MAX_PROMPT_SECRETS) {
+        throw new BrokerError(
+          'bad_request',
+          `too many secrets to show in one approval (${resolved.length}, at most ${MAX_PROMPT_SECRETS}): ask for fewer at a time`
+        );
+      }
+
+      const waiting = new AbortController();
+      const hangUp = (): void => waiting.abort();
+      if (callerGone?.aborted) waiting.abort();
+      callerGone?.addEventListener('abort', hangUp, { once: true });
+      this.waiting.add(waiting);
+      let decision: Decision;
+      try {
+        decision = await this.ask(
+          { client: request.client, command: request.command, secrets: resolved },
+          { signal: waiting.signal }
+        );
+      } finally {
+        this.waiting.delete(waiting);
+        callerGone?.removeEventListener('abort', hangUp);
+      }
+
+      // the answer counts only if nothing changed while the prompt was open
+      const over = ended();
+      if (over) throw over;
+      if (callerGone?.aborted) throw new BrokerError('denied', 'the caller went away before the request was answered');
       if (decision === 'deny') throw new BrokerError('denied', 'the request was declined in the dcrypt app');
       if (decision === 'grant') {
         for (const secret of resolved) this.grants.add(scope(secret), this.grantMs);
       }
     }
 
-    // the vault may have locked while the prompt was open
-    if (!vault.isUnlocked()) throw new BrokerError('locked', 'the vault was locked before the request finished');
     const actor = actorLabel(request.client);
     const env: Record<string, string> = {};
     for (const secret of resolved) {
-      env[secret.env] = await vault.reveal(secret.itemId, secret.field, actor);
+      const over = ended();
+      if (over) throw over;
+      try {
+        env[secret.env] = await vault.reveal(secret.itemId, secret.field, actor);
+      } catch (error) {
+        throw ended() ?? error;
+      }
     }
+    const over = ended();
+    if (over) throw over;
     return env;
   }
 
   /** One prompt at a time; a flood of requests is refused rather than queued forever. */
-  private ask(request: ApprovalRequest): Promise<Decision> {
+  private ask(request: ApprovalRequest, context: RequestContext): Promise<Decision> {
     if (this.queued >= this.maxQueued) {
       return Promise.reject(new BrokerError('busy', 'too many requests are waiting for approval'));
     }
     this.queued++;
-    const run = this.queue.then(() => this.options.approve(request));
+    // a request whose caller left, or whose session ended, while it waited its turn is never shown
+    const run = this.queue.then(
+      (): Decision | Promise<Decision> => (context.signal.aborted ? 'deny' : this.options.approve(request, context))
+    );
     this.queue = run.catch((): void => undefined).finally(() => {
       this.queued--;
     });

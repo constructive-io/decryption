@@ -10,6 +10,18 @@ export const PROTOCOL_VERSION = 1;
 /** Largest request a server will read, in bytes. */
 export const MAX_REQUEST_BYTES = 64 * 1024;
 
+/** How long one approval may take, from the prompt appearing to its answer. */
+export const APPROVAL_TIMEOUT_MS = 2 * 60 * 1000;
+
+/** Prompts are shown one at a time; this many requests may be waiting or showing at once. */
+export const MAX_WAITING_REQUESTS = 4;
+
+/**
+ * How long a caller waits by default: long enough to be last in a full line
+ * of prompts that each run to their deadline.
+ */
+export const ASK_TIMEOUT_MS = MAX_WAITING_REQUESTS * APPROVAL_TIMEOUT_MS + 30_000;
+
 /** How the caller describes itself. Self-reported: a label, never proof. */
 export interface ClientInfo {
   /** e.g. "Claude Code", "Codex", "a terminal". */
@@ -69,13 +81,18 @@ const MAX_STRING = 4096;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const boundedString = (value: unknown, what: string, allowEmpty = false): string => {
+/** `lines` lets a tab or a line break through: a command may hold a script, a name may not. */
+const boundedString = (
+  value: unknown,
+  what: string,
+  { allowEmpty = false, lines = false }: { allowEmpty?: boolean; lines?: boolean } = {}
+): string => {
   if (typeof value !== 'string') throw new AgentProtocolError(`${what} must be a string`);
   if (!allowEmpty && value.length === 0) throw new AgentProtocolError(`${what} is empty`);
   if (value.length > MAX_STRING) throw new AgentProtocolError(`${what} is too long`);
   // control characters would let a caller redraw the approval prompt
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(value)) {
+  if ((lines ? /[\u0000-\u0008\u000b-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/).test(value)) {
     throw new AgentProtocolError(`${what} contains control characters`);
   }
   return value;
@@ -111,7 +128,7 @@ export const parseRequest = (raw: string): AgentRequest => {
   }
   if (data.command.length > MAX_COMMAND_PARTS) throw new AgentProtocolError('command is too long');
   const command = data.command.map((part, index) =>
-    boundedString(part, `command[${index}]`, index > 0)
+    boundedString(part, `command[${index}]`, { allowEmpty: index > 0, lines: true })
   );
 
   if (!Array.isArray(data.secrets) || data.secrets.length === 0) {

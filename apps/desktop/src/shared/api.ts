@@ -306,9 +306,10 @@ export interface DcryptApi {
   agents: {
     status(): Promise<AgentStatus>;
     setEnabled(enabled: boolean): Promise<AgentStatus>;
-    /** Items agents may ask for. */
+    /** Items agents may ask for. They are items of the personal vault, the only one lent from. */
     shared(): Promise<VaultItem[]>;
-    isShared(itemId: string): Promise<boolean>;
+    /** Null when the vault showing is not the personal one: its items cannot be lent. */
+    isShared(itemId: string): Promise<boolean | null>;
     setShared(itemId: string, shared: boolean): Promise<void>;
     /** Live "allow for 1 hour" grants. */
     grants(): Promise<Grant[]>;

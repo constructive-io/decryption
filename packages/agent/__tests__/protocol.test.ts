@@ -33,8 +33,18 @@ describe('parseRequest', () => {
     ['an env name twice', env({ secrets: [{ env: 'A', item: 'x' }, { env: 'A', item: 'y' }] })],
     ['control characters that could redraw the prompt', env({ client: { name: 'ok\u001b[2J', cwd: '/' } })],
     ['a non-string command part', env({ command: ['gh', 3] })],
+    ['a line break in the caller name', env({ client: { name: 'ok\nFolder: ~/safe', cwd: '/' } })],
+    ['a line break in the folder', env({ client: { name: 'ok', cwd: '/work\nCommand: ls' } })],
+    ['a tab in an item name', env({ secrets: [{ env: 'A', item: 'Git\tHub' }] })],
+    ['a line break in a field name', env({ secrets: [{ env: 'A', item: 'x', field: 'to\nken' }] })],
   ])('rejects %s', (_label, raw) => {
     expect(() => parseRequest(raw)).toThrow(AgentProtocolError);
+  });
+
+  it('lets a command carry a script with line breaks and tabs, but no other control character', () => {
+    const script = 'set -e\n\tmake deploy';
+    expect(parseRequest(env({ command: ['sh', '-c', script] }))).toMatchObject({ command: ['sh', '-c', script] });
+    expect(() => parseRequest(env({ command: ['sh', '-c', 'echo \u001b[2J'] }))).toThrow(AgentProtocolError);
   });
 });
 

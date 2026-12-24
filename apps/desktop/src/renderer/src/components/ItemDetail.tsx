@@ -74,7 +74,8 @@ export const ItemDetail = ({
   const [title, setTitle] = useState<string | null>(null);
   const [removing, setRemoving] = useState<VaultFieldMeta | null>(null);
   const icons = useBrandIcons([item.title]);
-  const [agentShared, setAgentShared] = useState(false);
+  /** Null where the item cannot be lent to agents: it is not in the personal vault. */
+  const [agentShared, setAgentShared] = useState<boolean | null>(null);
 
   const refresh = useCallback(async () => {
     const version = ++loadVersion.current;
@@ -224,7 +225,13 @@ export const ItemDetail = ({
   };
 
   const toggleAgentShared = async (shared: boolean) => {
-    await dcrypt.agents.setShared(item.id, shared);
+    try {
+      await dcrypt.agents.setShared(item.id, shared);
+    } catch (err) {
+      // the switch keeps showing what is true
+      toast.error(errorText(err));
+      return;
+    }
     setAgentShared(shared);
     toast.success(
       shared
@@ -305,19 +312,21 @@ export const ItemDetail = ({
         </div>
       </div>
 
-      <label className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
-        <span className="flex flex-col">
-          <span className="text-sm font-medium">Agents may use this</span>
-          <span className="text-xs text-muted-foreground">
-            Coding agents and scripts can ask to borrow it for one command. You approve each request.
+      {agentShared !== null && (
+        <label className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+          <span className="flex flex-col">
+            <span className="text-sm font-medium">Agents may use this</span>
+            <span className="text-xs text-muted-foreground">
+              Coding agents and scripts can ask to borrow it for one command. You approve each request.
+            </span>
           </span>
-        </span>
-        <Switch
-          checked={agentShared}
-          onCheckedChange={(checked) => void toggleAgentShared(checked)}
-          aria-label="Agents may use this"
-        />
-      </label>
+          <Switch
+            checked={agentShared}
+            onCheckedChange={(checked) => void toggleAgentShared(checked)}
+            aria-label="Agents may use this"
+          />
+        </label>
+      )}
 
       <Separator />
 
