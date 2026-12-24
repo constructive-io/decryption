@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.6.6](https://github.com/constructive-io/decryption/compare/decryption@0.6.5...decryption@0.6.6) (2026-12-24)
+
+**Note:** Version bump only for package decryption
+
 ## [0.6.5](https://github.com/constructive-io/decryption/compare/decryption@0.6.4...decryption@0.6.5) (2026-12-16)
 
 **Note:** Version bump only for package decryption
