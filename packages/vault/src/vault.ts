@@ -1,10 +1,14 @@
 import {
-  decrypt,
+  decryptWithDerivedKey,
+  DEFAULT_KDF_PROFILE,
   DerivedEnvelopeKey,
-  deriveEnvelopeKey,
+  deriveKey,
   encryptWithDerivedKey,
+  generateSalt,
   KdfParams,
   KdfProfile,
+  parseHeader,
+  resolveKdfParams,
 } from '@decryption/core';
 import { hkdf } from '@decryption/hashes/hkdf';
 import { sha256 } from '@decryption/hashes/sha2';
@@ -20,6 +24,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { PgpmPackage } from '@pgpmjs/core';
 import { getEnvOptions } from '@pgpmjs/env';
 import { registerPglite } from '@pgpmjs/pglite-adapter';
+import { createHmac } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { teardownPgPools } from 'pg-cache';
@@ -99,7 +104,26 @@ export interface OpenVaultOptions {
   modulePath: string;
   /** KDF cost for the snapshot envelope. */
   kdf?: KdfProfile | KdfParams;
+  deriveKey?: SnapshotKeyDeriver;
 }
+
+export type SnapshotKeyDeriver = (
+  passphrase: string,
+  salt: Uint8Array,
+  params: KdfParams
+) => Uint8Array | Promise<Uint8Array>;
+
+const sameKdf = (a: KdfParams, b: KdfParams): boolean =>
+  a.t === b.t && a.m === b.m && a.p === b.p;
+
+const newSnapshotKey = async (
+  passphrase: string,
+  kdf: KdfParams,
+  derive: SnapshotKeyDeriver
+): Promise<DerivedEnvelopeKey> => {
+  const salt = generateSalt();
+  return { salt, kdf, key: await derive(passphrase, salt, kdf) };
+};
 
 interface ItemRow {
   id: string;
@@ -123,22 +147,51 @@ const toItem = (row: ItemRow): VaultItem => ({
   deletedAt: row.deleted_at,
 });
 
+interface TotpProfile {
+  item: VaultItem;
+  seed: Uint8Array;
+  period: number;
+  digits: number;
+}
+
+const positiveInt = (value: string | null, fallback: number): number => {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+};
+
+const codeAt = ({ item, seed, period, digits }: TotpProfile, now: number) => {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now / period)));
+  const mac = createHmac('sha1', seed).update(counter).digest();
+  const offset = mac[mac.length - 1] & 0xf;
+  const code = ((mac.readUInt32BE(offset) & 0x7fffffff) % 10 ** digits)
+    .toString().padStart(digits, '0');
+  return { item, code, period, remaining: period - (now % period) };
+};
+
 /**
  * A passphrase-locked local vault. The database lives in memory (PGlite) and is
  * persisted as a single `@decryption/core` envelope around a gzipped pgdata
  * tarball, so the file on disk leaks nothing — not even item titles.
  */
 export class Vault {
+  private revision = 0;
+  private savedRevision = 0;
+  private pendingSnapshot = Promise.resolve();
+  private totpProfiles: Promise<TotpProfile[]> | null = null;
+
   private constructor(
     private db: PGlite | null,
     private snapshotKey: DerivedEnvelopeKey | null,
     private dbKey: string,
-    private readonly file: string
+    private readonly file: string,
+    private readonly derive: SnapshotKeyDeriver
   ) {}
 
   /** Open an existing vault file, or initialize a new one via pgpm deploy. */
   static async open(options: OpenVaultOptions): Promise<Vault> {
-    const { file, passphrase, modulePath, kdf = 'moderate' } = options;
+    const { file, passphrase, modulePath, deriveKey: derive = deriveKey } = options;
+    const requested = options.kdf === undefined ? undefined : resolveKdfParams(options.kdf);
 
     let exists = true;
     try {
@@ -147,36 +200,48 @@ export class Vault {
       exists = false;
     }
 
-    let db: PGlite;
-    if (exists) {
-      const envelope = new Uint8Array(await fs.readFile(file));
-      const tarball = decrypt(envelope, passphrase);
-      db = await PGlite.create({
-        loadDataDir: new Blob([tarball.slice().buffer as ArrayBuffer], {
-          type: 'application/x-gzip',
-        }),
-        extensions: { pgcrypto },
-      });
-    } else {
-      db = await Vault.deployFresh(modulePath);
-      await db.query(
-        'INSERT INTO dcrypt_vault.meta (key, value) VALUES ($1, $2)',
-        [DB_KEY_SALT_META, bytesToHex(randomBytes(16))]
-      );
-    }
+    let db: PGlite | undefined;
+    let snapshotKey: DerivedEnvelopeKey | undefined;
+    try {
+      if (exists) {
+        const envelope = new Uint8Array(await fs.readFile(file));
+        const { salt, kdf } = parseHeader(envelope);
+        snapshotKey = { salt, kdf, key: await derive(passphrase, salt, kdf) };
+        const tarball = decryptWithDerivedKey(envelope, snapshotKey.key);
+        db = await PGlite.create({
+          loadDataDir: new Blob([tarball.slice().buffer as ArrayBuffer], {
+            type: 'application/x-gzip',
+          }),
+          extensions: { pgcrypto },
+        });
+      } else {
+        db = await Vault.deployFresh(modulePath);
+        await db.query(
+          'INSERT INTO dcrypt_vault.meta (key, value) VALUES ($1, $2)',
+          [DB_KEY_SALT_META, bytesToHex(randomBytes(16))]
+        );
+      }
 
-    await Vault.ensureSchema(db);
-
-    const salt = await Vault.readDbKeySalt(db);
-    const dbKey = deriveDbKey(passphrase, salt);
-    const initializedSeal = await Vault.ensureSealKeypair(db, dbKey);
-    // derive the snapshot key once: every later save costs only the AEAD pass,
-    // so locking and autosave never block on Argon2id
-    const vault = new Vault(db, deriveEnvelopeKey(passphrase, kdf), dbKey, file);
-    if (!exists || initializedSeal) {
-      await vault.save();
+      const migrated = await Vault.ensureSchema(db);
+      const salt = await Vault.readDbKeySalt(db);
+      const dbKey = deriveDbKey(passphrase, salt);
+      const initializedSeal = await Vault.ensureSealKeypair(db, dbKey);
+      const changedKdf = !!(requested && snapshotKey && !sameKdf(requested, snapshotKey.kdf));
+      if (!snapshotKey || changedKdf) {
+        snapshotKey?.key.fill(0);
+        snapshotKey = await newSnapshotKey(passphrase, requested ?? resolveKdfParams(DEFAULT_KDF_PROFILE), derive);
+      }
+      const vault = new Vault(db, snapshotKey, dbKey, file, derive);
+      if (!exists || migrated || initializedSeal || changedKdf) {
+        vault.markDirty();
+        await vault.save();
+      }
+      return vault;
+    } catch (error) {
+      snapshotKey?.key.fill(0);
+      await db?.close().catch((): void => {});
+      throw error;
     }
-    return vault;
   }
 
   /** Runs `pgpm deploy` of the dcrypt-vault module into an empty PGlite. */
@@ -215,9 +280,27 @@ export class Vault {
    * `deploy/schemas/dcrypt_vault/account_types.sql`, which is what a fresh
    * deploy and a rebuild run.
    */
-  private static async ensureSchema(db: PGlite): Promise<void> {
-    for (const statement of ADDED_ENUM_VALUES) await db.query(statement);
-    for (const statement of ADDED_TABLES) await db.query(statement);
+  private static async ensureSchema(db: PGlite): Promise<boolean> {
+    const { rows } = await db.query<{ name: string; label: string | null }>(
+      `SELECT t.typname AS name, e.enumlabel AS label
+       FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid
+       JOIN pg_namespace n ON n.oid = t.typnamespace WHERE n.nspname = $1
+       UNION ALL
+       SELECT tablename, NULL FROM pg_tables WHERE schemaname = $1`,
+      [VAULT_SCHEMA]
+    );
+    let changed = false;
+    for (const [name, label] of ADDED_ENUM_VALUES) {
+      if (rows.some((row) => row.name === name && row.label === label)) continue;
+      await db.query(`ALTER TYPE dcrypt_vault.${name} ADD VALUE IF NOT EXISTS '${label}'`);
+      changed = true;
+    }
+    for (const [name, definition] of ADDED_TABLES) {
+      if (rows.some((row) => row.name === name && row.label === null)) continue;
+      await db.query(`CREATE TABLE IF NOT EXISTS dcrypt_vault.${name} (${definition})`);
+      changed = true;
+    }
+    return changed;
   }
 
   /** Lazily generates `vault_id` and the per-vault X25519 seal keypair (`vault_pub`/`vault_priv`). */
@@ -283,7 +366,11 @@ export class Vault {
    * Values move as ciphertext and the key salt is preserved, so no plaintext
    * is materialised and the master passphrase still opens the result.
    */
-  async rebuild(modulePath: string): Promise<RebuildReport> {
+  rebuild(modulePath: string): Promise<RebuildReport> {
+    return this.serializeSnapshot(() => this.rebuildDatabase(modulePath));
+  }
+
+  private async rebuildDatabase(modulePath: string): Promise<RebuildReport> {
     const old = this.database;
     const next = await Vault.deployFresh(modulePath);
     const copied: Record<string, number> = {};
@@ -298,8 +385,9 @@ export class Vault {
       throw error;
     }
     this.db = next;
+    this.markDirty();
     await old.close();
-    await this.save();
+    await this.writeSnapshot();
     return { tables: COPY_ORDER.length, copied };
   }
 
@@ -325,9 +413,32 @@ export class Vault {
     return this.db === null;
   }
 
+  private markDirty(items = true): void {
+    this.revision++;
+    if (items) this.clearTotpProfiles();
+  }
+
+  private async mutate<T>(sql: string, params: unknown[], items = true) {
+    const result = await this.database.query<T>(sql, params);
+    if (result.affectedRows || result.rows.length) this.markDirty(items);
+    return result;
+  }
+
+  private serializeSnapshot<T>(run: () => Promise<T>): Promise<T> {
+    const result = this.pendingSnapshot.then(run);
+    this.pendingSnapshot = result.then((): void => {}, (): void => {});
+    return result;
+  }
+
   /** Encrypt the current database state to the vault file (atomic rename). */
-  async save(): Promise<void> {
+  save(): Promise<void> {
+    return this.serializeSnapshot(() => this.writeSnapshot());
+  }
+
+  private async writeSnapshot(): Promise<void> {
     if (!this.snapshotKey) throw new Error('vault is locked');
+    const revision = this.revision;
+    if (revision === this.savedRevision) return;
     const dump = await this.database.dumpDataDir('gzip');
     const tarball = new Uint8Array(await dump.arrayBuffer());
     const envelope = encryptWithDerivedKey(tarball, this.snapshotKey);
@@ -335,32 +446,43 @@ export class Vault {
     await fs.mkdir(path.dirname(this.file), { recursive: true });
     await fs.writeFile(tmp, envelope, { mode: 0o600 });
     await fs.rename(tmp, this.file);
+    this.savedRevision = revision;
   }
 
   /** Persist, close the database and drop key material from memory. */
-  async lock(): Promise<void> {
-    if (!this.db) return;
-    await this.save();
-    await this.discard();
+  lock(): Promise<void> {
+    return this.serializeSnapshot(async () => {
+      if (!this.db) return;
+      do {
+        await this.writeSnapshot();
+      } while (this.savedRevision !== this.revision);
+      await this.closeDatabase();
+    });
   }
 
   /**
    * Close and forget the database *without* persisting it — for erasing the
    * vault, where writing the snapshot back out would be pointless or wrong.
    */
-  async discard(): Promise<void> {
+  discard(): Promise<void> {
+    return this.serializeSnapshot(() => this.closeDatabase());
+  }
+
+  private async closeDatabase(): Promise<void> {
     if (!this.db) return;
-    await this.db.close();
+    const db = this.db;
     this.db = null;
+    this.clearTotpProfiles();
     this.snapshotKey?.key.fill(0);
     this.snapshotKey = null;
     this.dbKey = '';
+    await db.close();
   }
 
   // ─── items ────────────────────────────────────────────────────────────────
 
   async createItem(kind: ItemKind, title: string, folderId?: string): Promise<VaultItem> {
-    const result = await this.database.query<ItemRow>(
+    const result = await this.mutate<ItemRow>(
       'INSERT INTO dcrypt_vault.items (kind, title, folder_id) VALUES ($1, $2, $3) RETURNING *',
       [kind, title, folderId ?? null]
     );
@@ -396,33 +518,33 @@ export class Vault {
   }
 
   async renameItem(id: string, title: string): Promise<void> {
-    await this.database.query('UPDATE dcrypt_vault.items SET title = $2 WHERE id = $1', [id, title]);
+    await this.mutate('UPDATE dcrypt_vault.items SET title = $2 WHERE id = $1', [id, title]);
   }
 
   async setFavorite(id: string, favorite: boolean): Promise<void> {
-    await this.database.query('UPDATE dcrypt_vault.items SET favorite = $2 WHERE id = $1', [
+    await this.mutate('UPDATE dcrypt_vault.items SET favorite = $2 WHERE id = $1', [
       id,
       favorite,
     ]);
   }
 
   async moveToFolder(id: string, folderId: string | null): Promise<void> {
-    await this.database.query('UPDATE dcrypt_vault.items SET folder_id = $2 WHERE id = $1', [
+    await this.mutate('UPDATE dcrypt_vault.items SET folder_id = $2 WHERE id = $1', [
       id,
       folderId,
     ]);
   }
 
   async trashItem(id: string): Promise<void> {
-    await this.database.query('UPDATE dcrypt_vault.items SET deleted_at = now() WHERE id = $1', [id]);
+    await this.mutate('UPDATE dcrypt_vault.items SET deleted_at = now() WHERE id = $1', [id]);
   }
 
   async restoreItem(id: string): Promise<void> {
-    await this.database.query('UPDATE dcrypt_vault.items SET deleted_at = NULL WHERE id = $1', [id]);
+    await this.mutate('UPDATE dcrypt_vault.items SET deleted_at = NULL WHERE id = $1', [id]);
   }
 
   async deleteItemForever(id: string): Promise<void> {
-    await this.database.query('DELETE FROM dcrypt_vault.items WHERE id = $1', [id]);
+    await this.mutate('DELETE FROM dcrypt_vault.items WHERE id = $1', [id]);
   }
 
   async searchItems(query: string): Promise<VaultItem[]> {
@@ -442,7 +564,7 @@ export class Vault {
     value: string,
     concealed = true
   ): Promise<void> {
-    await this.database.query('SELECT dcrypt_vault.set_field($1, $2, $3, $4, $5, $6)', [
+    await this.mutate('SELECT dcrypt_vault.set_field($1, $2, $3, $4, $5, $6)', [
       itemId,
       name,
       purpose,
@@ -453,9 +575,10 @@ export class Vault {
   }
 
   async revealField(itemId: string, name: string): Promise<string> {
-    const result = await this.database.query<{ v: string }>(
+    const result = await this.mutate<{ v: string }>(
       'SELECT dcrypt_vault.reveal_field($1, $2, $3) AS v',
-      [itemId, name, this.dbKey]
+      [itemId, name, this.dbKey],
+      false
     );
     return result.rows[0].v;
   }
@@ -483,7 +606,7 @@ export class Vault {
   }
 
   async deleteField(itemId: string, name: string): Promise<void> {
-    await this.database.query('DELETE FROM dcrypt_vault.fields WHERE item_id = $1 AND name = $2', [
+    await this.mutate('DELETE FROM dcrypt_vault.fields WHERE item_id = $1 AND name = $2', [
       itemId,
       name,
     ]);
@@ -492,17 +615,82 @@ export class Vault {
   // ─── totp ─────────────────────────────────────────────────────────────────
 
   async totpCode(itemId: string, options: TotpOptions = {}): Promise<string> {
-    const result = await this.database.query<{ c: string }>(
+    const result = await this.mutate<{ c: string }>(
       'SELECT dcrypt_vault.totp_code($1, $2, $3, $4) AS c',
-      [itemId, this.dbKey, options.period ?? 30, options.digits ?? 6]
+      [itemId, this.dbKey, options.period ?? 30, options.digits ?? 6],
+      false
     );
     return result.rows[0].c;
+  }
+
+  private clearTotpProfiles(): void {
+    const pending = this.totpProfiles;
+    this.totpProfiles = null;
+    void pending?.then((profiles) => {
+      for (const { seed } of profiles) seed.fill(0);
+    }, (): void => {});
+  }
+
+  private async loadTotpProfiles(): Promise<TotpProfile[]> {
+    type ProfileRow = ItemRow & { seed: Uint8Array | null; period: string | null; digits: string | null };
+    const { rows } = await this.database.query<ProfileRow>(
+      `WITH profiles AS MATERIALIZED (
+         SELECT i.*,
+           pgp_sym_decrypt(seed.value_enc, $1) AS encoded_seed,
+           pgp_sym_decrypt(period.value_enc, $1) AS period,
+           pgp_sym_decrypt(digits.value_enc, $1) AS digits
+         FROM dcrypt_vault.items i
+         JOIN dcrypt_vault.fields seed ON seed.item_id = i.id AND seed.name = 'seed'
+         LEFT JOIN dcrypt_vault.fields period ON period.item_id = i.id AND period.name = 'period'
+         LEFT JOIN dcrypt_vault.fields digits ON digits.item_id = i.id AND digits.name = 'digits'
+         WHERE EXISTS (SELECT 1 FROM dcrypt_vault.fields f
+                       WHERE f.item_id = i.id AND f.purpose = 'totp_seed')
+       )
+       SELECT id, kind, title, folder_id, favorite, created_at, updated_at, deleted_at, period, digits,
+         CASE WHEN base32.valid(encoded_seed)
+           THEN decode(totp.base32_to_hex(encoded_seed), 'hex')
+         END AS seed
+       FROM profiles ORDER BY title`,
+      [this.dbKey]
+    );
+    const profiles: TotpProfile[] = [];
+    for (const row of rows) {
+      if (!row.seed?.length) continue;
+      const period = positiveInt(row.period, 30);
+      const digits = positiveInt(row.digits, 6);
+      if (digits > 9 || period > 0x7fffffff) {
+        row.seed.fill(0);
+        continue;
+      }
+      profiles.push({ item: toItem(row), seed: row.seed, period, digits });
+    }
+    return profiles;
+  }
+
+  /** Display codes without revealing raw seeds or auditing each countdown tick. */
+  async displayTotpCodes(itemId?: string, now?: number) {
+    for (;;) {
+      if (this.isLocked) throw new Error('vault is locked');
+      const pending = (this.totpProfiles ??= this.loadTotpProfiles());
+      let profiles: TotpProfile[];
+      try {
+        profiles = await pending;
+      } catch (error) {
+        if (this.totpProfiles === pending) this.totpProfiles = null;
+        throw error;
+      }
+      if (this.totpProfiles !== pending) continue;
+      const seconds = now ?? Math.floor(Date.now() / 1000);
+      return profiles
+        .filter(({ item }) => itemId === undefined ? !item.deletedAt : item.id === itemId)
+        .map((profile) => codeAt(profile, seconds));
+    }
   }
 
   // ─── folders / tags / urls ────────────────────────────────────────────────
 
   async createFolder(name: string, parentId?: string): Promise<VaultFolder> {
-    const result = await this.database.query<{ id: string; name: string; parent_id: string | null }>(
+    const result = await this.mutate<{ id: string; name: string; parent_id: string | null }>(
       'INSERT INTO dcrypt_vault.folders (name, parent_id) VALUES ($1, $2) RETURNING id, name, parent_id',
       [name, parentId ?? null]
     );
@@ -518,11 +706,11 @@ export class Vault {
   }
 
   async deleteFolder(id: string): Promise<void> {
-    await this.database.query('DELETE FROM dcrypt_vault.folders WHERE id = $1', [id]);
+    await this.mutate('DELETE FROM dcrypt_vault.folders WHERE id = $1', [id]);
   }
 
   async tagItem(itemId: string, tagName: string): Promise<void> {
-    await this.database.query(
+    await this.mutate(
       `WITH tag AS (
          INSERT INTO dcrypt_vault.tags (name) VALUES ($2)
          ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
@@ -536,7 +724,7 @@ export class Vault {
   }
 
   async untagItem(itemId: string, tagName: string): Promise<void> {
-    await this.database.query(
+    await this.mutate(
       `DELETE FROM dcrypt_vault.item_tags it
        USING dcrypt_vault.tags t
        WHERE it.tag_id = t.id AND it.item_id = $1 AND t.name = $2`,
@@ -557,7 +745,7 @@ export class Vault {
   }
 
   async addUrl(itemId: string, url: string): Promise<void> {
-    await this.database.query(
+    await this.mutate(
       'INSERT INTO dcrypt_vault.urls (item_id, url) VALUES ($1, $2) ON CONFLICT DO NOTHING',
       [itemId, url]
     );
@@ -602,40 +790,47 @@ export class Vault {
   }
 
   /** Change the master passphrase; re-derives the value key and re-encrypts every field. */
-  async changePassphrase(next: string): Promise<void> {
+  changePassphrase(next: string, kdf?: KdfProfile | KdfParams): Promise<void> {
+    return this.serializeSnapshot(() => this.rotatePassphrase(next, kdf));
+  }
+
+  private async rotatePassphrase(next: string, kdf?: KdfProfile | KdfParams): Promise<void> {
     const db = this.database;
+    const previous = this.snapshotKey!;
     const salt = bytesToHex(randomBytes(16));
     const nextKey = deriveDbKey(next, salt);
-    await db.exec('BEGIN');
+    const snapshotKey = await newSnapshotKey(next, kdf ? resolveKdfParams(kdf) : previous.kdf, this.derive);
     try {
-      await db.query(
-        `UPDATE dcrypt_vault.fields
-         SET value_enc = pgp_sym_encrypt(pgp_sym_decrypt(value_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
-        [this.dbKey, nextKey]
-      );
-      await db.query(
-        `UPDATE dcrypt_vault.password_history
-         SET value_enc = pgp_sym_encrypt(pgp_sym_decrypt(value_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
-        [this.dbKey, nextKey]
-      );
-      await db.query(
-        `UPDATE dcrypt_vault.vault_keys
-         SET private_key_enc = pgp_sym_encrypt(pgp_sym_decrypt(private_key_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
-        [this.dbKey, nextKey]
-      );
-      await db.query('UPDATE dcrypt_vault.meta SET value = $2 WHERE key = $1', [
-        DB_KEY_SALT_META,
-        salt,
-      ]);
-      await db.exec('COMMIT');
+      await db.transaction(async (tx) => {
+        await tx.query(
+          `UPDATE dcrypt_vault.fields
+           SET value_enc = pgp_sym_encrypt(pgp_sym_decrypt(value_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
+          [this.dbKey, nextKey]
+        );
+        await tx.query(
+          `UPDATE dcrypt_vault.password_history
+           SET value_enc = pgp_sym_encrypt(pgp_sym_decrypt(value_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
+          [this.dbKey, nextKey]
+        );
+        await tx.query(
+          `UPDATE dcrypt_vault.vault_keys
+           SET private_key_enc = pgp_sym_encrypt(pgp_sym_decrypt(private_key_enc, $1), $2, 'compress-algo=1, cipher-algo=aes256')`,
+          [this.dbKey, nextKey]
+        );
+        await tx.query('UPDATE dcrypt_vault.meta SET value = $2 WHERE key = $1', [
+          DB_KEY_SALT_META,
+          salt,
+        ]);
+      });
     } catch (error) {
-      await db.exec('ROLLBACK');
+      snapshotKey.key.fill(0);
       throw error;
     }
-    this.snapshotKey?.key.fill(0);
-    this.snapshotKey = deriveEnvelopeKey(next, this.snapshotKey?.kdf ?? 'moderate');
+    previous.key.fill(0);
+    this.snapshotKey = snapshotKey;
     this.dbKey = nextKey;
-    await this.save();
+    this.markDirty(false);
+    await this.writeSnapshot();
   }
 
   // ─── sealed drop-in items ─────────────────────────────────────────────────
@@ -706,13 +901,13 @@ export class Vault {
           nonce: oldEnv.nonce,
           createdAt: oldEnv.created_at,
         });
-        await this.database.query(
+        await this.mutate(
           'UPDATE dcrypt_vault.sealed_items SET envelope_json = $2 WHERE id = $1',
           [row.id, JSON.stringify(rewrapped)]
         );
       }
 
-      await this.database.query(
+      await this.mutate(
         `INSERT INTO dcrypt_vault.vault_keys (id, public_key, private_key_enc)
          VALUES ($1, $2, pgp_sym_encrypt($3, $4, 'compress-algo=1, cipher-algo=aes256'))
          ON CONFLICT (id) DO UPDATE
@@ -742,7 +937,7 @@ export class Vault {
     if (!VALID_UNSIGNED_POLICIES.has(policy)) {
       throw new Error(`invalid unsigned drop policy "${policy}"; expected inbox, approve, or reject`);
     }
-    await this.database.query(
+    await this.mutate(
       `INSERT INTO dcrypt_vault.meta (key, value) VALUES ($1, $2)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
       [UNSIGNED_POLICY_META, policy]
@@ -755,7 +950,7 @@ export class Vault {
     const pubBytes = parseWriterPublicKey(publicKey);
     const keyId = writerKeyId(pubBytes);
     const formatted = formatWriterPublicKey(pubBytes);
-    const result = await this.database.query<{
+    const result = await this.mutate<{
       id: string;
       key_id: string;
       label: string;
@@ -796,7 +991,7 @@ export class Vault {
   }
 
   async removeTrustedWriter(ref: string): Promise<boolean> {
-    const result = await this.database.query<{ id: string }>(
+    const result = await this.mutate<{ id: string }>(
       `DELETE FROM dcrypt_vault.trusted_writers
        WHERE key_id = $1 OR label = $1 OR id::text = $1
        RETURNING id`,
@@ -814,7 +1009,7 @@ export class Vault {
   }
 
   private async recordSeenNonce(nonce: string): Promise<void> {
-    await this.database.query(
+    await this.mutate(
       'INSERT INTO dcrypt_vault.seen_nonces (nonce) VALUES ($1)',
       [nonce]
     );
@@ -938,7 +1133,7 @@ export class Vault {
       }
       if (policy === 'approve') {
         await this.recordSeenNonce(envelope.nonce);
-        const inserted = await this.database.query<{ id: string }>(
+        const inserted = await this.mutate<{ id: string }>(
           `INSERT INTO dcrypt_vault.sealed_items (nonce, envelope_json, sender_key_id, status, created_at)
            VALUES ($1, $2, $3, 'pending', $4)
            RETURNING id`,
@@ -1045,7 +1240,7 @@ export class Vault {
       identity.privateKey.fill(0);
     }
     const { item, conflictRenamed } = await this.promoteSealedPayload(payload, ['Inbox']);
-    await this.database.query('DELETE FROM dcrypt_vault.sealed_items WHERE id = $1', [row.id]);
+    await this.mutate('DELETE FROM dcrypt_vault.sealed_items WHERE id = $1', [row.id]);
     return {
       status: 'absorbed',
       item,
@@ -1057,7 +1252,7 @@ export class Vault {
   }
 
   async rejectPendingSealedItem(id: string): Promise<void> {
-    const result = await this.database.query<{ id: string }>(
+    const result = await this.mutate<{ id: string }>(
       `DELETE FROM dcrypt_vault.sealed_items
        WHERE (id::text = $1 OR nonce = $1) AND status = 'pending'
        RETURNING id`,
@@ -1070,32 +1265,32 @@ export class Vault {
 }
 
 /** Mirrors `deploy/schemas/dcrypt_vault/account_types.sql`; see ensureSchema. */
-const ADDED_ENUM_VALUES: readonly string[] = [
-  "ALTER TYPE dcrypt_vault.item_kind ADD VALUE IF NOT EXISTS 'account'",
-  "ALTER TYPE dcrypt_vault.item_kind ADD VALUE IF NOT EXISTS 'api_key'",
-  "ALTER TYPE dcrypt_vault.field_purpose ADD VALUE IF NOT EXISTS 'token'",
-];
+const ADDED_ENUM_VALUES = [
+  ['item_kind', 'account'],
+  ['item_kind', 'api_key'],
+  ['field_purpose', 'token'],
+] as const;
 
 /** Mirrors `deploy/schemas/dcrypt_vault/tables/sealed_items.sql`; see ensureSchema. */
-const ADDED_TABLES: readonly string[] = [
-  `CREATE TABLE IF NOT EXISTS dcrypt_vault.vault_keys (
+const ADDED_TABLES = [
+  ['vault_keys', `
     id text PRIMARY KEY,
     public_key text NOT NULL,
     private_key_enc bytea NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
-  )`,
-  `CREATE TABLE IF NOT EXISTS dcrypt_vault.trusted_writers (
+  `],
+  ['trusted_writers', `
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     key_id text NOT NULL UNIQUE,
     label text NOT NULL,
     public_key text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now()
-  )`,
-  `CREATE TABLE IF NOT EXISTS dcrypt_vault.seen_nonces (
+  `],
+  ['seen_nonces', `
     nonce text PRIMARY KEY,
     seen_at timestamptz NOT NULL DEFAULT now()
-  )`,
-  `CREATE TABLE IF NOT EXISTS dcrypt_vault.sealed_items (
+  `],
+  ['sealed_items', `
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     nonce text NOT NULL UNIQUE,
     envelope_json text NOT NULL,
@@ -1103,8 +1298,8 @@ const ADDED_TABLES: readonly string[] = [
     status text NOT NULL DEFAULT 'pending',
     created_at timestamptz NOT NULL,
     received_at timestamptz NOT NULL DEFAULT now()
-  )`,
-];
+  `],
+] as const;
 
 interface CopySpec {
   table: string;

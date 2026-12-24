@@ -32,7 +32,7 @@ import {
   SealedItemError,
 } from './sealed';
 import { DrainReport, VaultPublicTarget } from './types';
-import { Vault } from './vault';
+import { SnapshotKeyDeriver, Vault } from './vault';
 
 /** The vault that exists without being created, and that other vaults can follow. */
 export const DEFAULT_VAULT = 'personal';
@@ -71,7 +71,7 @@ export interface VaultSecrets {
 export interface Unlocked {
   /** What the vault file is encrypted under: the master password, or the vault key. */
   secret: string;
-  kdf: KdfProfile | KdfParams;
+  kdf?: KdfProfile | KdfParams;
   lock: VaultLock | null;
   /** How it opened: the master password of a vault without a lock, or a slot of its lock. */
   via: 'master' | SlotType;
@@ -116,6 +116,7 @@ export interface VaultStoreOptions {
   dir: string;
   /** The dcrypt-vault pgpm module, deployed into a vault being created. */
   modulePath: string;
+  deriveKey?: SnapshotKeyDeriver;
   /**
    * Lends an already open vault instead of opening its file a second time. An app that keeps
    * vaults open must supply this, or two copies of one database would overwrite each other.
@@ -378,21 +379,21 @@ export class VaultStore {
     const lock = this.readLock(name);
     if (!lock) {
       const passphrase = await this.passphrase(name, secrets);
-      return { secret: passphrase, kdf: secrets.kdf ?? 'moderate', lock, via: 'master', passphrase };
+      return { secret: passphrase, kdf: secrets.kdf, lock, via: 'master', passphrase };
     }
     const via = this.pick(lock, secrets);
     if (via === 'recipient') {
       if (!secrets.identity) throw new VaultStoreError(`vault "${name}" needs your key`, 'auth');
       const identity = await secrets.identity();
       try {
-        return { secret: unlockWithIdentity(lock, identity), kdf: VAULT_KEY_KDF, lock, via };
+        return { secret: unlockWithIdentity(lock, identity), lock, via };
       } finally {
         identity.privateKey.fill(0);
       }
     }
     if (via === 'passphrase') {
       const passphrase = await this.passphrase(name, secrets);
-      return { secret: unlockWithPassphrase(lock, passphrase), kdf: VAULT_KEY_KDF, lock, via, passphrase };
+      return { secret: unlockWithPassphrase(lock, passphrase), lock, via, passphrase };
     }
     const slot = slotsOf(lock, 'vault').find((candidate) => this.exists(candidate.vault));
     if (!slot) {
@@ -401,7 +402,7 @@ export class VaultStore {
     const secret = await this.withHolder(slot.vault, secrets, (holder) =>
       holder.revealField(slot.item, VAULT_KEY_FIELD)
     );
-    return { secret, kdf: VAULT_KEY_KDF, lock, via };
+    return { secret, lock, via };
   }
 
   async openUnlocked(
@@ -414,6 +415,7 @@ export class VaultStore {
       passphrase: unlocked.secret,
       modulePath: this.options.modulePath,
       kdf: unlocked.kdf,
+      deriveKey: this.options.deriveKey,
     });
     if (options.drain !== false) {
       await this.drainDropbox(name, vault);
@@ -475,7 +477,7 @@ export class VaultStore {
     const lock = createLock(name, [passphraseSlot(key, unlocked.secret, unlocked.kdf)]);
     const vault = await this.openUnlocked(name, unlocked);
     try {
-      await vault.changePassphrase(key);
+      await vault.changePassphrase(key, VAULT_KEY_KDF);
     } finally {
       await vault.lock();
     }
@@ -515,7 +517,7 @@ export class VaultStore {
     const rotated = rewrapLock({ ...unlocked.lock, slots }, next, { passphrase, kdf: secrets.kdf });
     const vault = await this.openUnlocked(name, unlocked);
     try {
-      await vault.changePassphrase(next);
+      await vault.changePassphrase(next, VAULT_KEY_KDF);
     } finally {
       await vault.lock();
     }

@@ -1,4 +1,4 @@
-import { WrongPassphraseError } from '@decryption/core';
+import { deriveKey, parseHeader, WrongPassphraseError } from '@decryption/core';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -191,5 +191,120 @@ describe('Vault', () => {
     const log = await vault.auditLog(item.id);
     expect(log.map((entry) => entry.action)).toEqual(['reveal', 'set']);
     await vault.lock();
+  });
+
+  it('reuses the authenticated snapshot key and only rewrites when dirty', async () => {
+    const file = path.join(dir, 'dirty.dcrypt');
+    const derive = jest.fn(deriveKey);
+    const options = { file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, deriveKey: derive };
+    const created = await Vault.open({ ...options, kdf: FAST });
+    const item = await created.createItem('login', 'Original');
+    await created.setField(item.id, 'password', 'password', 'value');
+    await created.lock();
+    const original = await fs.readFile(file);
+    const header = parseHeader(original);
+
+    derive.mockClear();
+    const clean = await Vault.open(options);
+    expect(derive).toHaveBeenCalledTimes(1);
+    expect(await clean.listItems()).toHaveLength(1);
+    await expect(clean.revealField(item.id, 'missing')).rejects.toThrow(/not found/);
+    await clean.save();
+    await clean.lock();
+    expect((await fs.readFile(file)).equals(original)).toBe(true);
+
+    derive.mockClear();
+    const dirty = await Vault.open({ ...options, kdf: FAST });
+    await dirty.renameItem(item.id, 'Renamed');
+    await dirty.lock();
+    const renamed = parseHeader(await fs.readFile(file));
+    expect(derive).toHaveBeenCalledTimes(1);
+    expect(renamed.salt).toEqual(header.salt);
+    expect(renamed.kdf).toEqual(FAST);
+    expect(renamed.nonce).not.toEqual(header.nonce);
+
+    const audited = await Vault.open(options);
+    expect((await audited.getItem(item.id))?.title).toBe('Renamed');
+    expect(await audited.revealField(item.id, 'password')).toBe('value');
+    await audited.lock();
+    expect(parseHeader(await fs.readFile(file)).nonce).not.toEqual(renamed.nonce);
+
+    derive.mockClear();
+    const nextKdf = { ...FAST, m: 9216 };
+    const upgraded = await Vault.open({ ...options, kdf: nextKdf });
+    expect(derive).toHaveBeenCalledTimes(2);
+    expect((await upgraded.auditLog(item.id)).some(({ action }) => action === 'reveal')).toBe(true);
+    await upgraded.lock();
+    const next = parseHeader(await fs.readFile(file));
+    expect(next.kdf).toEqual(nextKdf);
+    expect(next.salt).not.toEqual(header.salt);
+
+    derive.mockClear();
+    await expect(Vault.open({ ...options, passphrase: 'wrong' })).rejects.toThrow(WrongPassphraseError);
+    expect(derive).toHaveBeenCalledTimes(1);
+    expect(derive.mock.results[0].value).toEqual(new Uint8Array(32));
+  });
+
+  it('caches TOTP inputs for ticks, invalidates on edits, and clears inputs on lock', async () => {
+    const file = path.join(dir, 'totp-cache.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const cache = vault as unknown as { totpProfiles: Promise<{ seed: Uint8Array }[]> | null };
+    const login = await vault.createItem('login', 'Account');
+    expect(await vault.displayTotpCodes()).toEqual([]);
+    await vault.setField(login.id, 'seed', 'totp_seed', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+    await vault.setField(login.id, 'digits', 'text', '8');
+
+    const audit = await vault.auditLog(login.id);
+    expect(await vault.displayTotpCodes(login.id, 59)).toMatchObject([
+      { item: { id: login.id }, code: '94287082', period: 30, remaining: 1 },
+    ]);
+    const cached = cache.totpProfiles!;
+    expect(await vault.displayTotpCodes(undefined, 60)).toMatchObject([
+      { code: '37359152', remaining: 30 },
+    ]);
+    expect(cache.totpProfiles).toBe(cached);
+    expect(await vault.auditLog(login.id)).toEqual(audit);
+
+    const [{ seed: oldSeed }] = await cached;
+    await vault.setField(login.id, 'period', 'text', '60');
+    expect(oldSeed.every((byte) => byte === 0)).toBe(true);
+    expect(await vault.displayTotpCodes(undefined, 60)).toMatchObject([
+      { code: '94287082', period: 60, remaining: 60 },
+    ]);
+    expect(cache.totpProfiles).not.toBe(cached);
+    const [{ seed }] = await cache.totpProfiles!;
+    await vault.lock();
+    expect(cache.totpProfiles).toBeNull();
+    expect(seed.every((byte) => byte === 0)).toBe(true);
+    await expect(vault.displayTotpCodes()).rejects.toThrow('vault is locked');
+  });
+
+  it('keeps showing valid TOTP codes when another setup key is malformed or trashed', async () => {
+    const file = path.join(dir, 'totp-malformed.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    try {
+      const valid = await vault.createItem('totp', 'Valid');
+      const malformed = await vault.createItem('totp', 'Malformed');
+      await vault.setField(valid.id, 'seed', 'totp_seed', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      await vault.setField(malformed.id, 'seed', 'totp_seed', 'invalid!key');
+
+      const expected = [{ item: { id: valid.id }, code: '287082' }];
+      expect(await vault.displayTotpCodes(undefined, 59)).toMatchObject(expected);
+      expect(await vault.displayTotpCodes(valid.id, 59)).toMatchObject(expected);
+      expect(await vault.displayTotpCodes(malformed.id, 59)).toEqual([]);
+
+      await vault.setField(malformed.id, 'seed', 'totp_seed', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      await vault.setField(malformed.id, 'digits', 'text', '10');
+      expect(await vault.displayTotpCodes(undefined, 59)).toMatchObject(expected);
+
+      await vault.setField(malformed.id, 'seed', 'totp_seed', 'invalid!key');
+      await vault.trashItem(malformed.id);
+      expect(await vault.displayTotpCodes(undefined, 59)).toMatchObject(expected);
+      await vault.trashItem(valid.id);
+      expect(await vault.displayTotpCodes(undefined, 59)).toEqual([]);
+      expect(await vault.displayTotpCodes(valid.id, 59)).toMatchObject(expected);
+    } finally {
+      await vault.discard();
+    }
   });
 });

@@ -7,6 +7,7 @@ import {
   dearmor,
   decrypt,
   decryptFromString,
+  decryptWithDerivedKey,
   deriveEnvelopeKey,
   deriveKey,
   encrypt,
@@ -80,6 +81,15 @@ describe('envelope', () => {
       'pg://...'
     );
     expect(() => decrypt(envelope, PASSPHRASE, { aad: 'STRIPE_KEY' })).toThrow(WrongPassphraseError);
+  });
+
+  it('authenticates a v1 envelope using a caller-owned key', () => {
+    const derived = deriveEnvelopeKey(PASSPHRASE, FAST.kdf);
+    const envelope = encryptWithDerivedKey('snapshot', derived);
+    expect(new TextDecoder().decode(decryptWithDerivedKey(envelope, derived.key))).toBe('snapshot');
+    envelope[17] ^= 1;
+    expect(() => decryptWithDerivedKey(envelope, derived.key)).toThrow(WrongPassphraseError);
+    expect(derived.key).toEqual(deriveKey(PASSPHRASE, derived.salt, FAST.kdf));
   });
 });
 

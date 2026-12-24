@@ -57,7 +57,7 @@ export const secretsFrom = (argv: ParsedArgs, prompter: Inquirerer): VaultSecret
   identity: () => unlockIdentity(argv, prompter),
   recipient: () => (hasIdentity() ? readStoredIdentity().recipient : null),
   prefer: unlockSlot(argv),
-  kdf: resolveKdf(argv.kdf),
+  kdf: argv.kdf === undefined ? undefined : resolveKdf(argv.kdf),
 });
 
 const STORE_EXIT: Record<VaultStoreError['code'], number> = {

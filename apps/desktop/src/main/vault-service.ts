@@ -1,3 +1,4 @@
+import { deriveKey } from '@decryption/core';
 import { generateIdentity, Identity } from '@decryption/keys';
 import {
   DEFAULT_VAULT,
@@ -6,6 +7,7 @@ import {
   Holder,
   openIdentity,
   sealIdentity,
+  SnapshotKeyDeriver,
   StoredIdentity,
   Vault,
   VAULT_KEY_FIELD,
@@ -77,7 +79,11 @@ export const vaultModulePath = (): string => {
  * it, and one of them is the vault the screens are showing (`active`).
  */
 export class VaultService {
+  constructor(private readonly deriveKey?: SnapshotKeyDeriver) {}
+
   private vault: Vault | null = null;
+  private opening: Promise<void> | null = null;
+  private unlockGeneration = 0;
   /** The vaults opened besides the personal one, by name. */
   private readonly others = new Map<string, Vault>();
   private active: string = DEFAULT_VAULT;
@@ -203,6 +209,8 @@ export class VaultService {
   /** Reads the files the CLI reads; an open vault is lent out, never opened twice. */
   readonly store = new VaultStore({
     dir: path.dirname(vaultFilePath()),
+    deriveKey: (passphrase, salt, params) =>
+      (this.deriveKey ?? deriveKey)(passphrase, salt, params),
     get modulePath() {
       return vaultModulePath();
     },
@@ -235,17 +243,38 @@ export class VaultService {
   async unlock(passphrase: string): Promise<void> {
     await this.locking;
     if (this.vault && !this.vault.isLocked) return;
-    this.vault = await Vault.open({
+    if (this.opening) {
+      await this.opening;
+      return;
+    }
+    const pending = this.openPersonal(passphrase, this.unlockGeneration);
+    this.opening = pending;
+    try {
+      await pending;
+    } finally {
+      this.opening = null;
+    }
+  }
+
+  private async openPersonal(passphrase: string, generation: number): Promise<void> {
+    const vault = await Vault.open({
       file: vaultFilePath(),
       passphrase,
       modulePath: vaultModulePath(),
-      kdf: 'moderate',
+      deriveKey: this.deriveKey,
     });
+    if (generation !== this.unlockGeneration) {
+      await vault.discard();
+      throw new Error('vault was locked while opening');
+    }
+    this.vault = vault;
     await this.drainSealed(DEFAULT_VAULT);
+    if (this.vault !== vault) throw new Error('vault was locked while opening');
     this.startWatchingDropbox(DEFAULT_VAULT);
   }
 
   async lock(): Promise<void> {
+    this.unlockGeneration++;
     this.stopAllDropboxWatchers();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -458,6 +487,7 @@ export class VaultService {
    * create-vault screen, which deploys the pgpm module again from scratch.
    */
   async eraseAll(): Promise<void> {
+    this.unlockGeneration++;
     this.stopAllDropboxWatchers();
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
@@ -469,6 +499,7 @@ export class VaultService {
     this.others.clear();
     this.dirty.clear();
     this.active = DEFAULT_VAULT;
+    await this.opening?.catch(() => undefined);
     await this.locking;
     for (const vault of vaults) await vault.discard();
     await fs.rm(appDataPath(), { recursive: true, force: true });
@@ -496,28 +527,17 @@ export class VaultService {
   /** Null for items that carry no one-time-code seed, e.g. a plain login. */
   async totpEntry(itemId: string): Promise<TotpEntry | null> {
     const vault = this.current();
-    const item = await vault.getItem(itemId);
-    if (!item) throw new Error('item not found');
-    const fields = await vault.listFields(itemId);
-    if (!fields.some((field) => field.purpose === 'totp_seed')) return null;
-    const numericField = async (name: string, fallback: number): Promise<number> => {
-      if (!fields.some((field) => field.name === name)) return fallback;
-      const value = Number(await vault.revealField(itemId, name));
-      return Number.isInteger(value) && value > 0 ? value : fallback;
-    };
-    const period = await numericField('period', 30);
-    const digits = await numericField('digits', 6);
-    const code = await vault.totpCode(itemId, { period, digits });
-    const now = Math.floor(Date.now() / 1000);
-    return { item, code, period, remaining: period - (now % period) };
+    const [entry] = await vault.displayTotpCodes(itemId);
+    if (!entry && !(await vault.getItem(itemId))) throw new Error('item not found');
+    if (this.current() !== vault) throw new Error('the vault changed; try again');
+    return entry ?? null;
   }
 
   async totpList(): Promise<TotpEntry[]> {
     const vault = this.current();
-    // a code belongs to whatever holds its seed: a login, or an item of its own
-    const items = await vault.listItems();
-    const entries = await Promise.all(items.map((item) => this.totpEntry(item.id)));
-    return entries.filter((entry): entry is TotpEntry => entry !== null);
+    const entries = await vault.displayTotpCodes();
+    if (this.current() !== vault) throw new Error('the vault changed; try again');
+    return entries;
   }
 }
 
