@@ -160,7 +160,6 @@ const positiveInt = (value: string | null, fallback: number): number => {
 };
 
 const codeAt = ({ item, seed, period, digits }: TotpProfile, now: number) => {
-  if (digits > 9 || period > 0x7fffffff) throw new Error('invalid TOTP period or digits');
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(Math.floor(now / period)));
   const mac = createHmac('sha1', seed).update(counter).digest();
@@ -633,27 +632,39 @@ export class Vault {
   }
 
   private async loadTotpProfiles(): Promise<TotpProfile[]> {
-    type ProfileRow = ItemRow & { seed: Uint8Array; period: string | null; digits: string | null };
+    type ProfileRow = ItemRow & { seed: Uint8Array | null; period: string | null; digits: string | null };
     const { rows } = await this.database.query<ProfileRow>(
-      `SELECT i.*,
-         decode(totp.base32_to_hex(pgp_sym_decrypt(seed.value_enc, $1)), 'hex') AS seed,
-         pgp_sym_decrypt(period.value_enc, $1) AS period,
-         pgp_sym_decrypt(digits.value_enc, $1) AS digits
-       FROM dcrypt_vault.items i
-       JOIN dcrypt_vault.fields seed ON seed.item_id = i.id AND seed.name = 'seed'
-       LEFT JOIN dcrypt_vault.fields period ON period.item_id = i.id AND period.name = 'period'
-       LEFT JOIN dcrypt_vault.fields digits ON digits.item_id = i.id AND digits.name = 'digits'
-       WHERE EXISTS (SELECT 1 FROM dcrypt_vault.fields f
-                     WHERE f.item_id = i.id AND f.purpose = 'totp_seed')
-       ORDER BY i.title`,
+      `WITH profiles AS MATERIALIZED (
+         SELECT i.*,
+           pgp_sym_decrypt(seed.value_enc, $1) AS encoded_seed,
+           pgp_sym_decrypt(period.value_enc, $1) AS period,
+           pgp_sym_decrypt(digits.value_enc, $1) AS digits
+         FROM dcrypt_vault.items i
+         JOIN dcrypt_vault.fields seed ON seed.item_id = i.id AND seed.name = 'seed'
+         LEFT JOIN dcrypt_vault.fields period ON period.item_id = i.id AND period.name = 'period'
+         LEFT JOIN dcrypt_vault.fields digits ON digits.item_id = i.id AND digits.name = 'digits'
+         WHERE EXISTS (SELECT 1 FROM dcrypt_vault.fields f
+                       WHERE f.item_id = i.id AND f.purpose = 'totp_seed')
+       )
+       SELECT id, kind, title, folder_id, favorite, created_at, updated_at, deleted_at, period, digits,
+         CASE WHEN base32.valid(encoded_seed)
+           THEN decode(totp.base32_to_hex(encoded_seed), 'hex')
+         END AS seed
+       FROM profiles ORDER BY title`,
       [this.dbKey]
     );
-    return rows.map((row) => ({
-      item: toItem(row),
-      seed: row.seed,
-      period: positiveInt(row.period, 30),
-      digits: positiveInt(row.digits, 6),
-    }));
+    const profiles: TotpProfile[] = [];
+    for (const row of rows) {
+      if (!row.seed?.length) continue;
+      const period = positiveInt(row.period, 30);
+      const digits = positiveInt(row.digits, 6);
+      if (digits > 9 || period > 0x7fffffff) {
+        row.seed.fill(0);
+        continue;
+      }
+      profiles.push({ item: toItem(row), seed: row.seed, period, digits });
+    }
+    return profiles;
   }
 
   /** Display codes without revealing raw seeds or auditing each countdown tick. */

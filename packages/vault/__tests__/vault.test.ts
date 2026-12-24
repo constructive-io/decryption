@@ -278,4 +278,33 @@ describe('Vault', () => {
     expect(seed.every((byte) => byte === 0)).toBe(true);
     await expect(vault.displayTotpCodes()).rejects.toThrow('vault is locked');
   });
+
+  it('keeps showing valid TOTP codes when another setup key is malformed or trashed', async () => {
+    const file = path.join(dir, 'totp-malformed.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    try {
+      const valid = await vault.createItem('totp', 'Valid');
+      const malformed = await vault.createItem('totp', 'Malformed');
+      await vault.setField(valid.id, 'seed', 'totp_seed', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      await vault.setField(malformed.id, 'seed', 'totp_seed', 'invalid!key');
+
+      const expected = [{ item: { id: valid.id }, code: '287082' }];
+      expect(await vault.displayTotpCodes(undefined, 59)).toMatchObject(expected);
+      expect(await vault.displayTotpCodes(valid.id, 59)).toMatchObject(expected);
+      expect(await vault.displayTotpCodes(malformed.id, 59)).toEqual([]);
+
+      await vault.setField(malformed.id, 'seed', 'totp_seed', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
+      await vault.setField(malformed.id, 'digits', 'text', '10');
+      expect(await vault.displayTotpCodes(undefined, 59)).toMatchObject(expected);
+
+      await vault.setField(malformed.id, 'seed', 'totp_seed', 'invalid!key');
+      await vault.trashItem(malformed.id);
+      expect(await vault.displayTotpCodes(undefined, 59)).toMatchObject(expected);
+      await vault.trashItem(valid.id);
+      expect(await vault.displayTotpCodes(undefined, 59)).toEqual([]);
+      expect(await vault.displayTotpCodes(valid.id, 59)).toMatchObject(expected);
+    } finally {
+      await vault.discard();
+    }
+  });
 });
