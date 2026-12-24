@@ -2,6 +2,7 @@ import { Button } from '@constructive-io/ui/button';
 import { Separator } from '@constructive-io/ui/separator';
 import { Toaster } from '@constructive-io/ui/sonner';
 import {
+  Bot,
   KeyRound,
   Layers,
   Lock,
@@ -21,6 +22,7 @@ import { dcrypt } from './lib/ipc';
 import { usePassphrasePrompt } from './lib/passphrase-prompt';
 import { ThemeProvider, useThemeMode } from './lib/theme-context';
 import { AccountsScreen } from './screens/AccountsScreen';
+import { AgentsScreen } from './screens/AgentsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ToolsScreen } from './screens/ToolsScreen';
 import { TotpScreen } from './screens/TotpScreen';
@@ -28,7 +30,7 @@ import { UnlockScreen } from './screens/UnlockScreen';
 import { VaultScreen } from './screens/VaultScreen';
 import { VaultsScreen } from './screens/VaultsScreen';
 
-type Tab = 'logins' | 'vault' | 'codes' | 'accounts' | 'vaults' | 'tools' | 'settings';
+type Tab = 'logins' | 'vault' | 'codes' | 'accounts' | 'vaults' | 'agents' | 'tools' | 'settings';
 
 /** `opening`/`closing` are the door transitions; the vault is mounted for all but `locked`. */
 type Phase = 'locked' | 'opening' | 'unlocked' | 'closing';
@@ -37,7 +39,8 @@ const NAV: { id: Tab; label: string; icon: typeof KeyRound }[] = [
   { id: 'logins', label: 'Passwords & logins', icon: KeyRound },
   { id: 'codes', label: 'One-time codes', icon: Timer },
   { id: 'vault', label: 'All items', icon: Layers },
-  { id: 'vaults', label: 'Vaults & sharing', icon: Vault }
+  { id: 'vaults', label: 'Vaults & sharing', icon: Vault },
+  { id: 'agents', label: 'Agents', icon: Bot }
 ];
 
 const AppContent = () => {
@@ -220,6 +223,7 @@ const AppContent = () => {
               )}
               {tab === 'accounts' && <AccountsScreen key={active} />}
               {tab === 'vaults' && <VaultsScreen onChanged={refreshVaults} />}
+              {tab === 'agents' && <AgentsScreen />}
               {tab === 'tools' && <ToolsScreen />}
               {tab === 'settings' && <SettingsScreen onLocked={() => setPhase('closing')} />}
             </div>

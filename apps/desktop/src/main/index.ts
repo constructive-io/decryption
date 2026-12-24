@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, nativeImage, nativeTheme, powerMonitor, se
 import * as path from 'path';
 
 import { CHANNELS } from '../shared/api';
+import { AgentService } from './agent-service';
 import { registerIpc } from './ipc';
 import { buildMenu } from './menu';
 import { deriveSnapshotKey } from './snapshot-kdf';
@@ -14,6 +15,18 @@ const APP_ICON = nativeImage.createFromPath(
 );
 
 const service = new VaultService(deriveSnapshotKey);
+
+let mainWindow: BrowserWindow | null = null;
+
+const agents = new AgentService(
+  service,
+  () => mainWindow,
+  () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(CHANNELS.agentsChangedEvent);
+    }
+  }
+);
 
 /** Minutes of user idle time before the vault locks itself. */
 const AUTO_LOCK_MINUTES = 10;
@@ -75,7 +88,6 @@ const createWindow = (): BrowserWindow => {
   return window;
 };
 
-let mainWindow: BrowserWindow | null = null;
 let idleTimer: NodeJS.Timeout | null = null;
 
 const watchIdle = (): void => {
@@ -109,7 +121,8 @@ app.whenReady().then(() => {
     }
   });
 
-  registerIpc(service);
+  registerIpc(service, agents);
+  void agents.start();
   service.onSealedAbsorbed((event) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send(CHANNELS.sealedAbsorbedEvent, event);
@@ -141,5 +154,6 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   if (idleTimer) clearInterval(idleTimer);
+  void agents.stop();
   void service.lock();
 });

@@ -206,6 +206,23 @@ describe('Vault', () => {
     await reopened.lock();
   });
 
+  it('writes overlapping saves one after another, each a whole snapshot', async () => {
+    const file = path.join(dir, 'overlap.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const saves: Promise<void>[] = [];
+    for (let i = 0; i < 4; i++) {
+      await vault.createItem('note', `Note ${i}`);
+      saves.push(vault.save());
+    }
+    await Promise.all(saves);
+    expect((await fs.readdir(dir)).filter((name) => name.startsWith('overlap.dcrypt.'))).toEqual([]);
+    await vault.discard();
+
+    const reopened = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    expect(await reopened.listItems()).toHaveLength(4);
+    await reopened.lock();
+  });
+
   it('records reveals in the audit log', async () => {
     const file = path.join(dir, 'audit.dcrypt');
     const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
@@ -330,5 +347,135 @@ describe('Vault', () => {
     } finally {
       await vault.discard();
     }
+  });
+
+  it('reveals only opted-in items to agents, and audits who asked', async () => {
+    const file = path.join(dir, 'agents.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const item = await vault.createItem('api_key', 'GitHub token');
+    await vault.setField(item.id, 'token', 'token', 'ghp_example');
+
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code', true)).rejects.toThrow(
+      /not shared with agents/
+    );
+
+    expect(await vault.agentAccessOf(item.id)).toBe('never');
+    await vault.setAgentAccess(item.id, 'ask');
+    expect(await vault.agentAccess()).toEqual([{ itemId: item.id, level: 'ask' }]);
+    expect(await vault.agentAccessOf(item.id)).toBe('ask');
+    expect(await vault.revealFieldForAgent(item.id, 'token', 'Claude Code', true)).toBe('ghp_example');
+    const log = await vault.auditLog(item.id);
+    expect(log[0]).toMatchObject({ action: 'agent_reveal', actor: 'Claude Code', fieldName: 'token' });
+
+    await vault.trashItem(item.id);
+    expect(await vault.agentAccess()).toEqual([]);
+    expect(await vault.agentAccessOf(item.id)).toBe('never');
+    await vault.restoreItem(item.id);
+
+    await vault.setAgentAccess(item.id, 'never');
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Claude Code', true)).rejects.toThrow(
+      /not shared with agents/
+    );
+    await vault.lock();
+  });
+
+  it('keeps three levels of agent access, and records which one applied to each reveal', async () => {
+    const file = path.join(dir, 'levels.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const item = await vault.createItem('api_key', 'CI token');
+    await vault.setField(item.id, 'token', 'token', 'tok');
+
+    await vault.setAgentAccess(item.id, 'allow');
+    expect(await vault.agentAccess()).toEqual([{ itemId: item.id, level: 'allow' }]);
+    await vault.revealFieldForAgent(item.id, 'token', 'Codex', false);
+    await vault.setAgentAccess(item.id, 'ask');
+    await expect(vault.revealFieldForAgent(item.id, 'token', 'Codex', false)).rejects.toThrow(/approval/);
+    await vault.revealFieldForAgent(item.id, 'token', 'Codex', true);
+    // setting the level it already has is not a change, and leaves no entry
+    await vault.setAgentAccess(item.id, 'ask');
+    await vault.setAgentAccess(item.id, 'never');
+
+    const actions = (await vault.auditLog(item.id)).map((entry) => entry.action).reverse();
+    expect(actions.filter((action) => action.startsWith('agent_'))).toEqual([
+      'agent_allow',
+      'agent_reveal_allowed',
+      'agent_share',
+      'agent_reveal',
+      'agent_unshare',
+    ]);
+    await expect(vault.setAgentAccess(item.id, 'always' as never)).rejects.toThrow(/unknown agent access/);
+    await vault.lock();
+  });
+
+  it('upgrades a vault that predates agent access, and keeps it across a rebuild', async () => {
+    const file = path.join(dir, 'old.dcrypt');
+    const old = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const item = await old.createItem('api_key', 'Old token');
+    await old.setField(item.id, 'token', 'token', 'tok-old');
+    // make the snapshot look like one written before the change existed
+    const db = (old as unknown as { db: { exec(sql: string): Promise<unknown> } }).db;
+    await db.exec(`
+      DROP FUNCTION dcrypt_vault.agent_reveal_field(uuid, text, text, text, boolean);
+      ALTER TABLE dcrypt_vault.audit_log DROP COLUMN actor;
+      DROP TABLE dcrypt_vault.agent_access;
+    `);
+    await old.lock();
+
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    await vault.setAgentAccess(item.id, 'allow');
+    expect(await vault.revealFieldForAgent(item.id, 'token', 'Codex', false)).toBe('tok-old');
+
+    await vault.rebuild(MODULE_PATH);
+    expect(await vault.agentAccess()).toEqual([{ itemId: item.id, level: 'allow' }]);
+    const log = await vault.auditLog(item.id);
+    expect(log.find((entry) => entry.action === 'agent_reveal_allowed')?.actor).toBe('Codex');
+    await vault.lock();
+  });
+
+  it('gives a vault whose agent table has no level the column, with every item at "ask"', async () => {
+    const file = path.join(dir, 'no-level.dcrypt');
+    const old = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const item = await old.createItem('api_key', 'Shared before levels');
+    await old.setField(item.id, 'token', 'token', 'tok');
+    await old.setAgentAccess(item.id, 'ask');
+    const db = (old as unknown as { db: { exec(sql: string): Promise<unknown> } }).db;
+    await db.exec('ALTER TABLE dcrypt_vault.agent_access DROP COLUMN level');
+    await old.lock();
+
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    expect(await vault.agentAccess()).toEqual([{ itemId: item.id, level: 'ask' }]);
+    await vault.setAgentAccess(item.id, 'allow');
+    expect(await vault.agentAccessOf(item.id)).toBe('allow');
+    await vault.lock();
+  });
+
+  it('writes agent access changes and agent reveals to disk with nothing else edited', async () => {
+    const file = path.join(dir, 'agent-dirty.dcrypt');
+    const options = { file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST };
+    const vault = await Vault.open(options);
+    const item = await vault.createItem('api_key', 'Token');
+    await vault.setField(item.id, 'token', 'token', 'tok');
+    await vault.save();
+
+    await vault.setAgentAccess(item.id, 'ask');
+    await vault.save();
+    const shared = await fs.readFile(file);
+    await vault.revealFieldForAgent(item.id, 'token', 'Codex', true);
+    await vault.save();
+    expect((await fs.readFile(file)).equals(shared)).toBe(false);
+    // discard, not lock: only what save() wrote may be there afterwards
+    await vault.discard();
+
+    const revealed = await Vault.open(options);
+    expect(await revealed.agentAccessOf(item.id)).toBe('ask');
+    expect((await revealed.auditLog(item.id))[0]).toMatchObject({ action: 'agent_reveal', actor: 'Codex' });
+    await revealed.setAgentAccess(item.id, 'never');
+    await revealed.save();
+    await revealed.discard();
+
+    const revoked = await Vault.open(options);
+    expect(await revoked.agentAccessOf(item.id)).toBe('never');
+    await expect(revoked.revealFieldForAgent(item.id, 'token', 'Codex', true)).rejects.toThrow(/not shared with agents/);
+    await revoked.discard();
   });
 });

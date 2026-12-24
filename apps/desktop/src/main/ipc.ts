@@ -2,13 +2,14 @@ import { AccountManager } from '@decryption/accounts';
 import { decryptFromString, encryptToString } from '@decryption/core';
 import { decrypt as legacyDecrypt } from '@decryption/cosmology-compat';
 import { combineToString, splitToStrings } from '@decryption/shamir';
-import type { Vault } from '@decryption/vault';
+import { DEFAULT_VAULT, type Vault } from '@decryption/vault';
 import { createWallet, deriveAccounts, WordCount } from '@decryption/wallet';
 import { BrowserWindow, ipcMain, shell } from 'electron';
 import { existsSync } from 'fs';
 import * as path from 'path';
 
 import {
+  AgentAccess,
   CHANNELS,
   CreateKeyRequest,
   CreatePrincipalRequest,
@@ -20,6 +21,7 @@ import {
   UnsignedDropPolicy,
 } from '../shared/api';
 import { parseOtpauthUri, parseTotpInput } from '../shared/otpauth';
+import type { AgentService } from './agent-service';
 import { backupVault, exportVault, importVault, restoreVault } from './backup';
 import { biometricStatus, enrol, forget as forgetUnlockKey, unlockSecret } from './biometric';
 import { lookupBrandIcons } from './brand-icons';
@@ -32,7 +34,7 @@ const WORD_COUNTS: WordCount[] = [12, 15, 18, 21, 24];
  * Registers every IPC handler. Handlers validate their inputs; nothing here
  * trusts the renderer.
  */
-export const registerIpc = (service: VaultService): void => {
+export const registerIpc = (service: VaultService, agents: AgentService): void => {
   const handle = (
     channel: string,
     handler: (...args: never[]) => unknown
@@ -56,7 +58,10 @@ export const registerIpc = (service: VaultService): void => {
     if (biometricStatus().enrolled) await enrol(next);
   });
   handle(CHANNELS.vaultRebuild, () => service.rebuild());
-  handle(CHANNELS.vaultEraseAll, () => service.eraseAll());
+  handle(CHANNELS.vaultEraseAll, async () => {
+    await agents.reset();
+    await service.eraseAll();
+  });
 
   // ─── more than one vault ───
   const optional = (value: unknown): string | undefined =>
@@ -406,6 +411,27 @@ export const registerIpc = (service: VaultService): void => {
 
   // ─── audit ───
   handle(CHANNELS.auditLog, (itemId?: string) => service.current().auditLog(itemId));
+
+  // ─── agents ───
+  // The renderer manages sharing and grants; it can never answer a request or
+  // read what was released. Approval happens in a native dialog in main.
+  // Only the personal vault is lent from: what a shared vault holds travels to
+  // everyone it is shared with, and this choice must stay on this computer.
+  handle(CHANNELS.agentsStatus, () => agents.status());
+  handle(CHANNELS.agentsSetEnabled, (enabled: boolean) => agents.setEnabled(enabled === true));
+  handle(CHANNELS.agentsShared, () => agents.shared());
+  handle(CHANNELS.agentsAccess, async (itemId: string) =>
+    service.activeName() === DEFAULT_VAULT ? service.personal().agentAccessOf(assertString(itemId)) : null
+  );
+  // raising an item to "allow" is confirmed in main, in a native dialog: a
+  // page that could be scripted must not be able to switch off the asking
+  handle(CHANNELS.agentsSetAccess, (itemId: string, access: AgentAccess) =>
+    agents.setAccess(assertString(itemId), assertString(access) as AgentAccess)
+  );
+  handle(CHANNELS.agentsGrants, () => agents.grants());
+  handle(CHANNELS.agentsRevoke, (grantId: string) => agents.revoke(assertString(grantId)));
+  handle(CHANNELS.agentsRevokeAll, () => agents.revokeAll());
+  handle(CHANNELS.agentsActivity, () => agents.activity());
 
   // ─── sealed drop-in items ───
   handle(CHANNELS.sealedPubkey, (name?: string) => service.sealedPubkey(optional(name)));
