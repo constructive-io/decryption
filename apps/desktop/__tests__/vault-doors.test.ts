@@ -13,8 +13,8 @@ describe('doorDuration', () => {
     expect(doorDuration('closing', true)).toBe(0);
   });
 
-  it('opens over the 450–650ms the design calls for', () => {
-    expect(DOOR_MOTION.opening.ms).toBeGreaterThanOrEqual(450);
-    expect(DOOR_MOTION.opening.ms).toBeLessThanOrEqual(650);
+  it('opens over the 650–850ms the design calls for', () => {
+    expect(DOOR_MOTION.opening.ms).toBeGreaterThanOrEqual(650);
+    expect(DOOR_MOTION.opening.ms).toBeLessThanOrEqual(850);
   });
 });

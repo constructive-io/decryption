@@ -89,6 +89,40 @@
   }
 }
 
+@keyframes dcrypt-door-open-left {
+  from { transform: translateX(0); }
+  to { transform: translateX(-100%); }
+}
+
+@keyframes dcrypt-door-open-right {
+  from { transform: translateX(0); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes dcrypt-door-close-left {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes dcrypt-door-close-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.dcrypt-door-panel {
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+@keyframes dcrypt-door-card-away {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.dcrypt-door-card-away {
+  animation: dcrypt-door-card-away 120ms linear forwards;
+}
+
 /* The vault gently settles into place as the doors reveal it. */
 @keyframes dcrypt-vault-settle {
   from {
@@ -102,7 +136,7 @@
 }
 
 .dcrypt-vault-settle {
-  animation: dcrypt-vault-settle 560ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: dcrypt-vault-settle 760ms cubic-bezier(0.4, 0, 0.15, 1);
   transform-origin: center;
 }
 

@@ -232,6 +232,7 @@ const AppContent = () => {
           <UnlockScreen
             onUnlocked={() => {
               navigate('logins');
+              setWorking(false);
               setPhase('opening');
             }}
             onWorkingChange={setWorking}
