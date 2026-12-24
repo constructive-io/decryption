@@ -22,6 +22,7 @@ import {
   mkdirSync,
   promises as fs,
   readFileSync,
+  rmSync,
   watch,
   writeFileSync,
 } from 'fs';
@@ -369,10 +370,16 @@ export class VaultService {
     const identity = generateIdentity();
     try {
       const stored = await sealIdentity(identity, passphrase);
+      this.personal();
       const file = identityFilePath();
       mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, JSON.stringify(stored, null, 2) + '\n', { mode: 0o600 });
-      await this.rememberIdentity(passphrase);
+      writeFileSync(file, JSON.stringify(stored, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+      try {
+        await this.rememberIdentity(passphrase);
+      } catch (error) {
+        rmSync(file, { force: true });
+        throw error;
+      }
       return stored.recipient;
     } finally {
       identity.privateKey.fill(0);
