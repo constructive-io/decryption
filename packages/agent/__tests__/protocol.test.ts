@@ -15,6 +15,10 @@ describe('parseRequest', () => {
     expect(parseRequest('{"v":1,"op":"status"}')).toEqual({ v: 1, op: 'status' });
   });
 
+  it('accepts a list request', () => {
+    expect(parseRequest('{"v":1,"op":"list"}')).toEqual({ v: 1, op: 'list' });
+  });
+
   it('accepts a well-formed env request', () => {
     expect(parseRequest(env())).toMatchObject({
       op: 'env',

@@ -1,10 +1,10 @@
 ---
 name: dcrypt
-description: "Local-first CLI for write-only sealed vault drops, team secrets, and git leak protection (`decryption` / `@decryption/cli`). Use when asked to 'seal a secret into a vault', 'drop credentials without the master password', 'ingest sealed items', 'manage trusted writer keys', 'set seal policy', 'rotate seal key', 'review pending drops', 'run a command with team secrets', 'import or export .env secrets', 'manage secret recipients', 'prevent git secret leaks', 'install dcrypt guard', or when working with `dcrypt` CLI workflows in automated agents or CI."
+description: "Local-first CLI for write-only sealed vault drops, borrowing vault secrets for one command, team secrets, and git leak protection (`decryption` / `@decryption/cli`). Use when asked to 'seal a secret into a vault', 'drop credentials without the master password', 'ingest sealed items', 'manage trusted writer keys', 'set seal policy', 'rotate seal key', 'review pending drops', 'use a password or token from the vault in a command', 'borrow a credential from the vault', 'run a command with team secrets', 'import or export .env secrets', 'manage secret recipients', 'prevent git secret leaks', 'install dcrypt guard', or when working with `dcrypt` CLI workflows in automated agents or CI."
 compatibility: dcrypt CLI (`decryption` or `@decryption/cli`), Node.js 22+
 metadata:
   author: constructive-io
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # dcrypt
@@ -21,6 +21,7 @@ dcrypt --help
 Use this skill when:
 - **Depositing credentials from an agent or remote host without holding the master password:** write-only sealed drop-in items (`dcrypt vault pubkey`, `dcrypt seal`, `dcrypt vault drop`, `dcrypt vault ingest`)
 - **Authorizing automated writers and governing unsigned drops:** Ed25519 writer keys (`dcrypt vault writers`), unsigned drop policies (`dcrypt vault seal-policy`), pending approval queues (`dcrypt vault pending`), and seal key rotation (`dcrypt vault rotate-seal-key`)
+- **Using a credential that lives in the person's vault, for one command:** `dcrypt agent list`, `dcrypt agent run --secret ENV=item -- <cmd>`, approved by the person in the desktop app
 - **Injecting or sharing team secrets in repos and CI:** `dcrypt secrets run`, `import`/`export`, recipient management, and rekeying
 - **Keeping plaintext secrets out of git:** `dcrypt guard`, pre-commit hooks, CI checks, and allow-list snippets
 
@@ -31,6 +32,8 @@ Use this skill when:
 3. **Prefer write-only sealed drops for agent-generated credentials.** Agents provisioning API keys, logins, SSH keys, or wallets should seal them to the vault's public target (`dcrypt seal` / `dcrypt vault drop`) instead of requesting the vault master password.
 4. **Prefer `dcrypt secrets run -- <cmd>` over exporting `.env` files.** Inject decrypted secrets directly into the child process environment so plaintext never touches disk.
 5. **Use `--json` for programmatic parsing** and check exit codes rather than parsing human-formatted text.
+6. **Borrow, don't ask.** When a command needs a password or token the person keeps in their vault, run it with `dcrypt agent run --secret ENV=item -- <cmd>`. Never ask the person to paste a secret into the conversation, and never ask for the master password.
+7. **Leave borrowed values in the command's environment.** Do not echo them, write them to a file, or pass them on in arguments. Ask for one secret per need, in the command that uses it.
 
 ---
 
@@ -295,7 +298,52 @@ dcrypt encrypt-section finance   # re-encrypt one folder (public keys only; no p
 
 ---
 
-## 4. Non-Interactive & CI Reference
+## 4. Borrowing a Vault Secret for One Command (`dcrypt agent`)
+
+The desktop app, while it is open and unlocked with agent access turned on, lends items of the person's personal vault to one command at a time. The master password is never involved. The person sets each item to one of three levels in the app:
+
+| Level | What happens when you ask |
+|-------|---------------------------|
+| Never (the default) | The item does not exist as far as `dcrypt agent` can tell. |
+| Ask me | The app shows the person your name, folder, the whole command and each secret. They deny, allow once, or allow for an hour. |
+| Allow | The value is handed over at once, with no prompt. |
+
+```bash
+# Is the app serving, and is the vault unlocked?
+dcrypt agent status --json            # { "serving": true, "unlocked": true, "socket": "…" }
+
+# What may be asked for: titles, levels and field names, never values
+dcrypt agent list
+dcrypt agent list --json              # { "items": [ { "id", "title", "kind", "level", "fields": [ { "name", "concealed" } ] } ] }
+
+# Run one command with a secret in its environment
+dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list
+
+# Name the field when an item has several secret fields; repeat --secret for more than one
+dcrypt agent run --secret PGUSER="Staging DB#username" --secret PGPASSWORD="Staging DB#password" -- psql -h db.internal
+
+# Say who is asking, in words the person will recognise in the prompt
+dcrypt agent run --as "deploy script" --secret NPM_TOKEN=npm -- npm publish
+```
+
+- `ENV=item` takes an item's title or id. `ENV=item#field` names the field. With no field, the item's one secret field is used; an item with several needs the field named.
+- The command after `--` runs directly, not through a shell. For pipes or `&&`, write a script file and run that: the person approves the command they are shown, and a command longer than 600 characters is refused because it cannot be shown in full.
+- An "Ask me" request waits for the person for up to two minutes. Tell them a prompt is waiting in Decryption, and allow the command at least that long.
+- "Allow for 1 hour" covers later requests from the same caller name, in the same folder, for the same item and field. Keep `--as` and the working directory the same to stay within it.
+- Where the command's output is captured, any borrowed value in it is replaced by `[hidden:ENV]`. Seeing that placeholder means the command printed the secret; it is not an error.
+- Only the personal vault is lent from. Locking the app, or turning agent access off, ends every grant and every waiting request.
+
+| Exit code | Meaning for `dcrypt agent` | What to do |
+|-----------|----------------------------|------------|
+| `0` | The command ran and succeeded | |
+| `2` | The vault is locked | Ask the person to unlock Decryption |
+| `4` | The app is not serving, or no item agents may use has that name | Ask the person to open Decryption and turn on agent access, or to set the item's "Agents" level; `dcrypt agent list` shows what exists |
+| `5` | The person declined | Do not retry without asking them |
+| other | The command's own exit code | |
+
+---
+
+## 5. Non-Interactive & CI Reference
 
 When stdin is a pipe or file, `dcrypt` never prompts; a missing required passphrase fails immediately instead of hanging.
 
@@ -321,16 +369,18 @@ When stdin is a pipe or file, `dcrypt` never prompts; a missing required passphr
 |------|---------|
 | `0` | Success |
 | `1` | Usage error (or guard violation) |
-| `2` | Wrong passphrase, or ciphertext was tampered with |
+| `2` | Wrong passphrase, or ciphertext was tampered with; for `dcrypt agent`, the vault is locked |
 | `3` | Corrupt or unsupported input (including invalid sealed envelope or manifest mismatch) |
-| `4` | Not found (missing vault, identity, file, item, or LFS pointer not downloaded) |
-| `5` | Identity is not a recipient of this file |
+| `4` | Not found (missing vault, identity, file, item, or LFS pointer not downloaded); for `dcrypt agent`, the app is not serving |
+| `5` | Identity is not a recipient of this file; for `dcrypt agent`, the person declined |
 
 ### Storage Layout
 
 ```text
 ~/.dcrypt/
   config/identity.json              X25519 identity (passphrase-encrypted)
+  config/agent.json                 Whether the desktop app serves agents (no secrets)
+  run/agent.sock                    The desktop app's agent socket, while it serves (this user only)
   data/vaults/<name>.json           Team secrets files (`dcrypt secrets`)
   data/db/vault.dcrypt              Personal vault (shared with Desktop app)
   data/db/vault.pub.json            Cached write-only public target (personal)

@@ -1,6 +1,13 @@
 import { displayCommand, MAX_PROMPT_COMMAND, MAX_PROMPT_SECRETS } from './display';
 import { GrantStore } from './grants';
-import { AgentRequest, AgentResponse, ClientInfo, MAX_WAITING_REQUESTS } from './protocol';
+import {
+  AccessLevel,
+  AgentRequest,
+  AgentResponse,
+  ClientInfo,
+  ListedItem,
+  MAX_WAITING_REQUESTS,
+} from './protocol';
 
 /** What the broker needs from a vault; @decryption/vault's Vault adapts to it. */
 export interface BrokerVault {
@@ -11,9 +18,6 @@ export interface BrokerVault {
   /** Must enforce the opt-in itself and audit `actor`. */
   reveal(itemId: string, field: string, actor: string): Promise<string>;
 }
-
-/** How an item is released: 'ask' after the person approves, 'allow' without asking. */
-export type AccessLevel = 'ask' | 'allow';
 
 export interface BrokerItem {
   id: string;
@@ -116,11 +120,30 @@ export class AgentBroker {
       if (request.op === 'status') {
         return { ok: true, op: 'status', unlocked: this.options.vault.isUnlocked() };
       }
+      if (request.op === 'list') return { ok: true, op: 'list', items: await this.list() };
       return { ok: true, op: 'env', env: await this.env(request, context?.signal) };
     } catch (error) {
       if (error instanceof BrokerError) return { ok: false, code: error.code, message: error.message };
       return { ok: false, code: 'internal', message: error instanceof Error ? error.message : String(error) };
     }
+  }
+
+  /**
+   * What a caller may ask for: the opted-in items and the names of their
+   * fields. Nobody is asked first. The person chose these items for agents,
+   * and an agent has no other way to learn what to ask for; no value is read,
+   * and nothing else in the vault is named.
+   */
+  private async list(): Promise<ListedItem[]> {
+    const { vault } = this.options;
+    if (!vault.isUnlocked()) throw new BrokerError('locked', 'the vault is locked: unlock it in the dcrypt app');
+    const items: ListedItem[] = [];
+    for (const { id, title, kind, level } of await vault.sharedItems()) {
+      // spelled out: whatever else a vault knows about an item or a field stays behind
+      const fields = (await vault.listFields(id)).map(({ name, concealed }) => ({ name, concealed }));
+      items.push({ id, title, kind, level, fields });
+    }
+    return items;
   }
 
   private async env(
@@ -242,11 +265,14 @@ const pickItem = (shared: BrokerItem[], ref: string): BrokerItem => {
   const matches = exact.length ? exact : shared.filter((item) => item.title.toLowerCase() === ref.toLowerCase());
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) {
-    throw new BrokerError('ambiguous', `several shared items are called "${ref}": use the item id instead`);
+    throw new BrokerError(
+      'ambiguous',
+      `several items agents may use are called "${ref}": use the item id instead (dcrypt agent list --json shows them)`
+    );
   }
   throw new BrokerError(
     'not_found',
-    `no item shared with agents is called "${ref}". In the dcrypt app, open the item and turn on "Agents may use this".`
+    `no item agents may use is called "${ref}". In the dcrypt app, open the item in your personal vault and set "Agents" to "Ask me".`
   );
 };
 

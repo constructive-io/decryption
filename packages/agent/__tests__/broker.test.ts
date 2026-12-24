@@ -28,10 +28,12 @@ const makeVault = (items: FakeItem[]) => {
       items
         .filter((item) => item.shared)
         .map(({ id, title, kind, level }) => ({ id, title, kind, level: level ?? 'ask' })),
+    // a real vault says more about a field than the broker may pass on
     listFields: async (itemId) =>
       Object.entries(items.find((item) => item.id === itemId)!.fields).map(([name, f]) => ({
         name,
         concealed: f.concealed,
+        updatedAt: '2026-01-01T00:00:00Z',
       })),
     reveal: async (itemId, field, actor) => {
       const item = items.find((candidate) => candidate.id === itemId)!;
@@ -407,5 +409,42 @@ describe('AgentBroker, items released without asking', () => {
     const response = await broker.handle({ ...request([{ env: 'CI', item: 'CI token' }]), command } as AgentRequest);
     expect(response).toMatchObject({ ok: true });
     expect(asked).toEqual([]);
+  });
+});
+
+describe('AgentBroker, saying what may be asked for', () => {
+  it('lists the opted-in items with their field names and levels, and nothing else', async () => {
+    const { broker, asked, reveals } = setup('deny');
+    const response = await broker.handle({ v: 1, op: 'list' });
+    expect(response).toEqual({
+      ok: true,
+      op: 'list',
+      items: [
+        { id: 'i1', title: 'GitHub', kind: 'api_key', level: 'ask', fields: [{ name: 'token', concealed: true }] },
+        {
+          id: 'i2',
+          title: 'Database',
+          kind: 'login',
+          level: 'ask',
+          fields: [
+            { name: 'username', concealed: false },
+            { name: 'password', concealed: true },
+            { name: 'host', concealed: true },
+          ],
+        },
+        { id: 'i4', title: 'CI token', kind: 'api_key', level: 'allow', fields: [{ name: 'token', concealed: true }] },
+      ],
+    });
+    // no prompt, no value read, and the item that was never opted in is not there
+    expect(asked).toEqual([]);
+    expect(reveals).toEqual([]);
+    expect(JSON.stringify(response)).not.toContain('Bank');
+    expect(JSON.stringify(response)).not.toMatch(/ghp_1|ci_1|"pw"|secret-host/);
+  });
+
+  it('lists nothing while the vault is locked', async () => {
+    const { broker, lock } = setup('once');
+    lock();
+    expect(await broker.handle({ v: 1, op: 'list' })).toMatchObject({ ok: false, code: 'locked' });
   });
 });

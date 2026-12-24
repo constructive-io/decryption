@@ -20,7 +20,7 @@ let decisions: Decision[];
 let asked: number;
 
 const run = async (args: string[]): Promise<number> => {
-  const argv = parseArgv(['node', 'dcrypt', ...args], { '--': true, string: ['secret', 'as'] });
+  const argv = parseArgv(['node', 'dcrypt', ...args], { '--': true, string: ['secret', 'as'], boolean: ['json', 'mask'] });
   const prompter = new Inquirerer({ noTty: true, useDefaults: true });
   try {
     return await dispatch(argv, prompter);
@@ -83,12 +83,19 @@ afterEach(async () => {
   delete process.env.APPSTASH_BASE_DIR;
 });
 
-const sharedToken = async (title = 'GitHub', value = 'ghp_from_vault'): Promise<string> => {
+const sharedToken = async (
+  title = 'GitHub',
+  value = 'ghp_from_vault',
+  access: 'ask' | 'allow' = 'ask'
+): Promise<string> => {
   const item = await vault!.createItem('api_key', title);
   await vault!.setField(item.id, 'token', 'token', value);
-  await vault!.setAgentAccess(item.id, 'ask');
+  await vault!.setAgentAccess(item.id, access);
   return item.id;
 };
+
+/** A child that prints the variable it was given: what a careless command does. */
+const printer = (script: string): string[] => [process.execPath, '-e', script];
 
 describe('dcrypt agent', () => {
   it('says when nothing is serving', async () => {
@@ -146,6 +153,106 @@ describe('dcrypt agent', () => {
     await serve();
     decisions = ['once'];
     expect(await run(['agent', 'run', '--secret', 'T=GitHub', '--', process.execPath, '-e', 'process.exit(7)'])).toBe(7);
+  });
+
+  it('hands over an item set to "allow" without asking, and records that nobody was asked', async () => {
+    await sharedToken('CI token', 'ci_from_vault', 'allow');
+    await serve();
+    const child = recorder('CI_TOKEN');
+    expect(await run(['agent', 'run', '--secret', 'CI_TOKEN=CI token', '--', ...child.args])).toBe(0);
+    expect(child.read()).toBe('ci_from_vault');
+    expect(asked).toBe(0);
+    expect((await vault!.auditLog())[0]).toMatchObject({ action: 'agent_reveal_allowed' });
+  });
+
+  it('lists what can be asked for, with levels and field names and never a value', async () => {
+    await serve();
+    expect(await run(['agent', 'list'])).toBe(0);
+    expect(stdout()).toContain('nothing can be asked for');
+
+    await sharedToken();
+    await sharedToken('CI token', 'ci_from_vault', 'allow');
+    const bank = await vault!.createItem('login', 'Bank');
+    await vault!.setField(bank.id, 'password', 'password', 'hunter2');
+    out = [];
+    expect(await run(['agent', 'list'])).toBe(0);
+    // in the order the vault lists its items
+    expect(stdout().split('\n')).toEqual(['CI token  allow  token', 'GitHub    ask    token']);
+
+    out = [];
+    expect(await run(['agent', 'list', '--json'])).toBe(0);
+    const listed = JSON.parse(stdout()) as { items: { title: string; level: string; fields: unknown[] }[] };
+    expect(listed.items.map((item) => [item.title, item.level])).toEqual([
+      ['CI token', 'allow'],
+      ['GitHub', 'ask'],
+    ]);
+    expect(listed.items[0].fields).toEqual([{ name: 'token', concealed: true }]);
+    expect(stdout()).not.toMatch(/ghp_from_vault|ci_from_vault|Bank|hunter2/);
+    expect(asked).toBe(0);
+  });
+
+  it('lists an item on one line whatever its title holds', async () => {
+    await serve();
+    await sharedToken('Two\nlines\u202e');
+    expect(await run(['agent', 'list'])).toBe(0);
+    expect(stdout()).toBe('Two\\nlines\\u202e  ask    token');
+  });
+
+  it('says so when the list is asked for and nothing is serving', async () => {
+    expect(await run(['agent', 'list'])).toBe(EXIT.notFound);
+    expect(stderr()).toContain('not serving agents');
+  });
+
+  it('hides a value the command prints, on both of its outputs', async () => {
+    await sharedToken();
+    await serve();
+    decisions = ['once'];
+    const script =
+      "console.log('token is ' + process.env.GITHUB_TOKEN); console.error('curl -H \"Authorization: Bearer ' + process.env.GITHUB_TOKEN + '\"')";
+    expect(await run(['agent', 'run', '--secret', 'GITHUB_TOKEN=GitHub', '--', ...printer(script)])).toBe(0);
+    expect(stdout()).toBe('token is [hidden:GITHUB_TOKEN]');
+    expect(stderr()).toBe('curl -H "Authorization: Bearer [hidden:GITHUB_TOKEN]"');
+    expect(stdout() + stderr()).not.toContain('ghp_from_vault');
+  });
+
+  it('hides a value the command prints in pieces', async () => {
+    await sharedToken();
+    await serve();
+    decisions = ['once'];
+    const script = [
+      'const v = process.env.GITHUB_TOKEN;',
+      "process.stdout.write('a=' + v.slice(0, 5));",
+      "setTimeout(() => process.stdout.write(v.slice(5) + ' done'), 60);",
+    ].join(' ');
+    expect(await run(['agent', 'run', '--secret', 'GITHUB_TOKEN=GitHub', '--', ...printer(script)])).toBe(0);
+    expect(stdout()).toBe('a=[hidden:GITHUB_TOKEN] done');
+  });
+
+  it('leaves the rest of the output as it was, and keeps the exit code of a command that printed', async () => {
+    await sharedToken();
+    await serve();
+    decisions = ['once'];
+    const script = "console.log('one\\ntwo'); console.error('warning: three'); process.exit(3)";
+    expect(await run(['agent', 'run', '--secret', 'GITHUB_TOKEN=GitHub', '--', ...printer(script)])).toBe(3);
+    expect(stdout()).toBe('one\ntwo');
+    expect(stderr()).toContain('warning: three');
+  });
+
+  it('warns that a very short value cannot be hidden', async () => {
+    await sharedToken('PIN', '4821');
+    await serve();
+    decisions = ['once'];
+    expect(await run(['agent', 'run', '--secret', 'PIN=PIN', '--', ...printer("console.log('ok')")])).toBe(0);
+    expect(stderr()).toContain('too short to hide if this command prints it: PIN');
+    expect(stdout()).toBe('ok');
+  });
+
+  it('says so when the command cannot be started', async () => {
+    await sharedToken();
+    await serve();
+    decisions = ['once'];
+    expect(await run(['agent', 'run', '--secret', 'T=GitHub', '--', 'no-such-command-dcrypt-test'])).toBe(EXIT.usage);
+    expect(stderr()).toContain('failed to run no-such-command-dcrypt-test');
   });
 
   it('labels the caller from --as, or from a known agent environment', () => {

@@ -181,9 +181,11 @@ export const AgentsScreen = () => {
             </Button>
           </div>
           <p className="text-muted-foreground text-sm">
-            Use <code className="font-mono">Title#field</code> when an item has several secret fields.
-            Read the command in each request before you allow it: a command that prints its
-            environment would show the value to the agent.
+            Use <code className="font-mono">Title#field</code> when an item has several secret fields;{' '}
+            <code className="font-mono">dcrypt agent list</code> shows an agent what it may ask for.
+            Where a command’s output is captured, a value it prints is replaced by{' '}
+            <code className="font-mono">[hidden:NAME]</code>, but a command can still give a value
+            away on purpose: read the command in each request before you allow it.
           </p>
         </CardContent>
       </Card>

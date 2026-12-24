@@ -85,6 +85,7 @@ dcrypt secrets run -- pnpm dev          # inject secrets without writing a .env
 dcrypt account signin me@example.com --endpoint https://auth.example.com/graphql
 dcrypt account key create ci --expires-days 30   # secret lands in the vault, not a .env
 
+dcrypt agent list                       # what an agent may ask for (names, never values)
 dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list
                                         # an agent borrows one secret for one command;
                                         # you approve it in the desktop app
@@ -107,8 +108,11 @@ dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list
 - Team secrets use X25519 per-recipient wrapping (age/sops-shaped), so adding or removing a teammate never
   requires resharing a passphrase. Shamir is reserved for break-glass recovery.
 - Agents never get the master password. With agent access turned on in the desktop app, a local
-  socket (`~/.dcrypt/run/agent.sock`, this user only) lends opted-in items to one command at a time,
-  after you approve; locking the vault ends every grant. See [@decryption/agent](./packages/agent).
+  socket (`~/.dcrypt/run/agent.sock`, this user only) lends items of the personal vault to one
+  command at a time. Each item is at one of three levels: never (the default), ask (you approve
+  each request, with a finger where there is Touch ID) or allow (released without asking while the
+  app is unlocked). Locking ends every grant and every request still waiting, and every release is
+  recorded first. See [@decryption/agent](./packages/agent).
 - Private keys are never written to disk unencrypted. `dcrypt account` is the one command that uses the
   network: session tokens and API-key secrets it receives go straight into the encrypted vault.
 

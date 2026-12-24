@@ -41,8 +41,21 @@ export interface SecretRequest {
   field?: string;
 }
 
+/** How an item is released: 'ask' after the person approves, 'allow' without asking. */
+export type AccessLevel = 'ask' | 'allow';
+
+/** An item a caller may ask for. Names only: never a value. */
+export interface ListedItem {
+  id: string;
+  title: string;
+  kind: string;
+  level: AccessLevel;
+  fields: { name: string; concealed: boolean }[];
+}
+
 export type AgentRequest =
   | { v: typeof PROTOCOL_VERSION; op: 'status' }
+  | { v: typeof PROTOCOL_VERSION; op: 'list' }
   | {
     v: typeof PROTOCOL_VERSION;
     op: 'env';
@@ -63,6 +76,7 @@ export type AgentErrorCode =
 
 export type AgentResponse =
   | { ok: true; op: 'status'; unlocked: boolean }
+  | { ok: true; op: 'list'; items: ListedItem[] }
   | { ok: true; op: 'env'; env: Record<string, string> }
   | { ok: false; code: AgentErrorCode; message: string };
 
@@ -111,6 +125,7 @@ export const parseRequest = (raw: string): AgentRequest => {
     throw new AgentProtocolError(`unsupported protocol version ${String(data.v)}`);
   }
   if (data.op === 'status') return { v: PROTOCOL_VERSION, op: 'status' };
+  if (data.op === 'list') return { v: PROTOCOL_VERSION, op: 'list' };
   if (data.op !== 'env') throw new AgentProtocolError(`unknown op ${String(data.op)}`);
 
   if (!isRecord(data.client)) throw new AgentProtocolError('client is required');

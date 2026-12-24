@@ -38,7 +38,7 @@ dcrypt --help
 | `dcrypt wallet create\|address\|validate` | BIP39 mnemonics and offline address derivation |
 | `dcrypt keys generate\|show\|verify` | Your X25519 identity, stored encrypted |
 | `dcrypt secrets …` | Team secrets files, `.env` generation, recipient management |
-| `dcrypt agent status\|run` | Lend vault secrets to one command, approved in the desktop app |
+| `dcrypt agent status\|list\|run` | Lend vault secrets to one command, through the desktop app |
 | `dcrypt keychain set\|get\|del\|list` | Named local secrets, always encrypted |
 | `dcrypt passphrase remember\|forget\|status` | Let this computer remember your identity or vault passphrase |
 | `dcrypt shamir split\|combine` | Authenticated Shamir shares |
@@ -278,21 +278,37 @@ unlocked and agent access turned on (its Agents screen), an agent asks for named
 command:
 
 ```bash
+dcrypt agent list                       # what can be asked for: titles, levels and field names
 dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list
 dcrypt agent run --secret PGPASSWORD="Staging DB#password" -- psql -h db.internal
 ```
 
-- Only items you have marked "Agents may use this" can be asked for. Other items are invisible: the
-  agent cannot even learn that they exist.
-- The app shows who is asking, from which folder, the exact command and each secret. You choose
-  Deny, Allow once, or Allow for 1 hour; on a Mac with Touch ID, allowing also needs your finger.
-- The values go into that command's environment only. A command that prints its environment can
-  still show them, so read the command before allowing it.
-- The caller's name is self-reported, and allowing for an hour covers any command from that caller
-  in that folder. Locking the vault or quitting the app ends every grant at once.
+In the app, each item of your personal vault has an **Agents** setting:
 
-Exit codes: 4 when the app is not serving (or no shared item matches), 2 when the vault is locked,
-5 when you deny; otherwise the command's own exit code.
+| Setting | What it means |
+|---------|---------------|
+| Never | Where every item starts. Agents cannot see it, or tell that it exists. |
+| Ask me | An agent may ask. You approve each request, once or for an hour. |
+| Allow | Handed over without asking, whenever the app is unlocked. |
+
+- For an "Ask me" item the app shows who is asking, from which folder, the whole command and each
+  secret. You choose Deny, Allow once, or Allow for 1 hour; on a Mac with Touch ID, allowing also
+  needs your finger. A request waits up to two minutes for your answer.
+- Setting an item to "Allow" takes the same confirmation once. After that any program running as
+  you can read it while the app is unlocked, so keep it for credentials you would otherwise leave
+  in a `.env` file.
+- The values go into that command's environment only. Where the command's output is captured rather
+  than shown on a terminal, a value in it is replaced by `[hidden:ENV]`; `--mask` does the same on a
+  terminal. This catches a value printed as it is, not one a command sets out to disclose, so read
+  the command before allowing it.
+- The caller's name is self-reported, and allowing for an hour covers any command from that caller
+  in that folder. Locking the app or quitting it ends every grant and every request still waiting.
+- Items of vaults other than the personal one cannot be lent: a shared vault carries its settings to
+  everyone it is shared with, and this one has to stay on your computer.
+- The app is for macOS; `dcrypt agent` is not available on Windows yet.
+
+Exit codes: 4 when the app is not serving (or no item agents may use matches), 2 when the vault is
+locked, 5 when you deny; otherwise the command's own exit code.
 
 ## Non-interactive use
 
