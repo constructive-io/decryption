@@ -104,12 +104,12 @@ describe('legacy hex helpers', () => {
 });
 
 describe('upgrade path', () => {
-  it('re-encrypts a legacy blob as a modern authenticated envelope', () => {
+  it('re-encrypts a legacy blob as a modern authenticated envelope', async () => {
     const legacy = crypt(SALT, MESSAGE);
-    const envelope = upgradeEnvelope(legacy, SALT, 'new strong passphrase', {
+    const envelope = await upgradeEnvelope(legacy, SALT, 'new strong passphrase', {
       kdf: { t: 1, m: 8192, p: 1 },
     });
-    expect(new TextDecoder().decode(modernDecrypt(envelope, 'new strong passphrase'))).toBe(
+    expect(new TextDecoder().decode(await modernDecrypt(envelope, 'new strong passphrase'))).toBe(
       MESSAGE
     );
   });

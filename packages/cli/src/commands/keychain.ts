@@ -55,7 +55,7 @@ const set = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const value = readInput(rest, inline);
   const passphrase = await resolvePassphrase(rest, prompter, { confirm: true });
   const keychain = readKeychain();
-  keychain.entries[name] = encryptToString(value, passphrase, {
+  keychain.entries[name] = await encryptToString(value, passphrase, {
     aad: `dcrypt-keychain:${name}`,
     kdf: resolveKdf(rest.kdf),
   });
@@ -68,7 +68,7 @@ const get = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const entry = readKeychain().entries[name];
   if (!entry) throw new CliError(`no keychain entry named ${name}`, EXIT.notFound);
   const passphrase = await resolvePassphrase(newArgv, prompter);
-  writeOutput(newArgv, decryptFromString(entry, passphrase, { aad: `dcrypt-keychain:${name}` }));
+  writeOutput(newArgv, await decryptFromString(entry, passphrase, { aad: `dcrypt-keychain:${name}` }));
 };
 
 const del = (argv: ParsedArgs): void => {

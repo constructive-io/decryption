@@ -100,7 +100,7 @@ const upgrade = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =>
     confirm: true,
     message: 'New passphrase',
   });
-  writeOutput(argv, armor(encrypt(plaintext, passphrase, { kdf: resolveKdf(argv.kdf) })));
+  writeOutput(argv, armor(await encrypt(plaintext, passphrase, { kdf: resolveKdf(argv.kdf) })));
 };
 
 export const cosmologyCommand = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {

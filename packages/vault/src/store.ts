@@ -393,7 +393,7 @@ export class VaultStore {
     }
     if (via === 'passphrase') {
       const passphrase = await this.passphrase(name, secrets);
-      return { secret: unlockWithPassphrase(lock, passphrase), lock, via, passphrase };
+      return { secret: await unlockWithPassphrase(lock, passphrase), lock, via, passphrase };
     }
     const slot = slotsOf(lock, 'vault').find((candidate) => this.exists(candidate.vault));
     if (!slot) {
@@ -439,7 +439,7 @@ export class VaultStore {
     const key = generateVaultKey();
     let slot: VaultSlot;
     if (how.type === 'passphrase') {
-      slot = passphraseSlot(key, how.passphrase, secrets.kdf);
+      slot = await passphraseSlot(key, how.passphrase, secrets.kdf);
     } else if (how.type === 'recipient') {
       slot = recipientSlot(key, how.recipient, how.label);
     } else {
@@ -474,7 +474,7 @@ export class VaultStore {
       throw new VaultStoreError(`lock vault "${name}" first: it is about to be encrypted under a new key`);
     }
     const key = generateVaultKey();
-    const lock = createLock(name, [passphraseSlot(key, unlocked.secret, unlocked.kdf)]);
+    const lock = createLock(name, [await passphraseSlot(key, unlocked.secret, unlocked.kdf)]);
     const vault = await this.openUnlocked(name, unlocked);
     try {
       await vault.changePassphrase(key, VAULT_KEY_KDF);
@@ -511,10 +511,10 @@ export class VaultStore {
     let passphrase = unlocked.passphrase;
     if (passphrase === undefined && slots.some((existing) => existing.type === 'passphrase')) {
       passphrase = await this.passphrase(name, secrets);
-      unlockWithPassphrase(unlocked.lock, passphrase);
+      await unlockWithPassphrase(unlocked.lock, passphrase);
     }
     const next = generateVaultKey();
-    const rotated = rewrapLock({ ...unlocked.lock, slots }, next, { passphrase, kdf: secrets.kdf });
+    const rotated = await rewrapLock({ ...unlocked.lock, slots }, next, { passphrase, kdf: secrets.kdf });
     const vault = await this.openUnlocked(name, unlocked);
     try {
       await vault.changePassphrase(next, VAULT_KEY_KDF);

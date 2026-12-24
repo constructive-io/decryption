@@ -253,11 +253,11 @@ export const isPassphraseFile = (header: FileHeader): boolean =>
   header.stanzas.some((stanza) => stanza.type === StanzaType.Passphrase);
 
 /** Wraps the file key under an Argon2id-derived key. The cost parameters travel in the stanza. */
-export const wrapWithPassphrase = (
+export const wrapWithPassphrase = async (
   fileKey: Uint8Array,
   passphrase: string | Uint8Array,
   kdf: KdfProfile | KdfParams = DEFAULT_KDF_PROFILE
-): FileStanza => {
+): Promise<FileStanza> => {
   assertFileKey(fileKey);
   const params = resolveKdfParams(kdf);
   if (params.t > 0xffffffff || params.m > 0xffffffff || params.p > 0xff) {
@@ -270,7 +270,7 @@ export const wrapWithPassphrase = (
   view.setUint32(4, params.m, false);
   prefix[8] = params.p;
   prefix.set(salt, 9);
-  const key = deriveKey(passphrase, salt, params);
+  const key = await deriveKey(passphrase, salt, params);
   try {
     // The parameters are bound as associated data: lowering them changes the derived key anyway,
     // and this keeps a wrapped key from being lifted into a stanza that claims other parameters.
@@ -282,10 +282,10 @@ export const wrapWithPassphrase = (
 };
 
 /** Recovers the file key from a passphrase file. A wrong passphrase raises {@link WrongPassphraseError}. */
-export const unwrapWithPassphrase = (
+export const unwrapWithPassphrase = async (
   header: FileHeader,
   passphrase: string | Uint8Array
-): Uint8Array => {
+): Promise<Uint8Array> => {
   const stanza = header.stanzas.find((candidate) => candidate.type === StanzaType.Passphrase);
   if (!stanza) {
     throw new InvalidParametersError('this file is encrypted to recipients, not with a passphrase');
@@ -294,6 +294,7 @@ export const unwrapWithPassphrase = (
     throw new CorruptEnvelopeError('passphrase stanza has the wrong length');
   }
   const prefix = copyBytes(stanza.body, 0, PASSPHRASE_PARAMS_LENGTH);
+  const wrapped = copyBytes(stanza.body, PASSPHRASE_PARAMS_LENGTH);
   const view = new DataView(prefix.buffer, prefix.byteOffset, prefix.byteLength);
   let params: KdfParams;
   try {
@@ -303,11 +304,11 @@ export const unwrapWithPassphrase = (
       `passphrase stanza carries unacceptable kdf parameters: ${(error as Error).message}`
     );
   }
-  const key = deriveKey(passphrase, copyBytes(prefix, 9), params);
+  const key = await deriveKey(passphrase, copyBytes(prefix, 9), params);
   try {
     return openWithKey(
       key,
-      copyBytes(stanza.body, PASSPHRASE_PARAMS_LENGTH),
+      wrapped,
       concatBytes(PASSPHRASE_CONTEXT, prefix)
     );
   } catch {
@@ -368,7 +369,10 @@ export const openFile = (
   unwrap: (header: FileHeader) => Uint8Array
 ): Uint8Array => {
   const header = parseFileHeader(bytes);
-  const fileKey = unwrap(header);
+  return openFilePayload(bytes, header, unwrap(header));
+};
+
+const openFilePayload = (bytes: Uint8Array, header: FileHeader, fileKey: Uint8Array): Uint8Array => {
   try {
     const stream = createFileDecryptor(header, fileKey);
     const head = stream.update(bytes.subarray(header.length));
@@ -379,22 +383,24 @@ export const openFile = (
 };
 
 /** Passphrase-encrypts bytes into a version 2 file. */
-export const encryptFile = (
+export const encryptFile = async (
   plaintext: Uint8Array | string,
   passphrase: string | Uint8Array,
   options: { kdf?: KdfProfile | KdfParams } = {}
-): Uint8Array => {
+): Promise<Uint8Array> => {
   const fileKey = generateFileKey();
   try {
-    return sealFile(plaintext, fileKey, [wrapWithPassphrase(fileKey, passphrase, options.kdf)]);
+    return sealFile(plaintext, fileKey, [await wrapWithPassphrase(fileKey, passphrase, options.kdf)]);
   } finally {
     fileKey.fill(0);
   }
 };
 
 /** Inverse of {@link encryptFile}. */
-export const decryptFile = (bytes: Uint8Array, passphrase: string | Uint8Array): Uint8Array =>
-  openFile(bytes, (header) => unwrapWithPassphrase(header, passphrase));
+export const decryptFile = async (bytes: Uint8Array, passphrase: string | Uint8Array): Promise<Uint8Array> => {
+  const header = parseFileHeader(bytes);
+  return openFilePayload(bytes, header, await unwrapWithPassphrase(header, passphrase));
+};
 
 /** Text form of a version 2 file, for small payloads that have to live in text. */
 export const armorFile = (file: Uint8Array): string => FILE_ARMOR_PREFIX + base64.encode(file);

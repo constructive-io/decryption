@@ -21,7 +21,7 @@ describe('backupName', () => {
 describe('assertEnvelope', () => {
   it('accepts a dcrypt envelope', async () => {
     const file = path.join(dir, 'good.dcrypt');
-    await fs.writeFile(file, encrypt(new TextEncoder().encode('vault'), 'pw', 'interactive'));
+    await fs.writeFile(file, await encrypt(new TextEncoder().encode('vault'), 'pw', { kdf: 'interactive' }));
     await expect(assertEnvelope(file)).resolves.toBeUndefined();
   }, 30_000);
 

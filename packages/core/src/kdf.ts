@@ -1,5 +1,5 @@
-import { argon2id } from '@decryption/hashes/argon2';
-import { randomBytes, utf8ToBytes } from '@decryption/hashes/utils';
+import { isBytes, randomBytes, utf8ToBytes } from '@decryption/hashes/utils';
+import { argon2id } from 'hash-wasm';
 
 import { InvalidParametersError } from './errors';
 
@@ -65,16 +65,37 @@ export const assertKdfParams = ({ t, m, p }: KdfParams): void => {
 export const generateSalt = (): Uint8Array => randomBytes(SALT_LENGTH);
 
 /** Derives a 32-byte symmetric key from a passphrase using Argon2id. */
-export const deriveKey = (
+export const deriveKey = async (
   passphrase: string | Uint8Array,
   salt: Uint8Array,
   params: KdfParams
-): Uint8Array => {
+): Promise<Uint8Array> => {
+  if (!isBytes(salt)) throw new InvalidParametersError('salt must be a Uint8Array');
   if (salt.length !== SALT_LENGTH) {
     throw new InvalidParametersError(`salt must be ${SALT_LENGTH} bytes, got ${salt.length}`);
   }
   assertKdfParams(params);
-  const secret = typeof passphrase === 'string' ? utf8ToBytes(passphrase) : passphrase;
-  if (secret.length === 0) throw new InvalidParametersError('passphrase must not be empty');
-  return argon2id(secret, salt, { ...params, dkLen: KEY_LENGTH });
+  const { t, m, p } = params;
+  const memoryBytes = 4 * p * Math.floor(m / (4 * p)) * 1024;
+  if (t > 0xffffffff || m > 0xffffffff || p >= 2 ** 24 || m < 8 * p || memoryBytes > 0xfffffffe) {
+    throw new InvalidParametersError('kdf parameters exceed Argon2id limits');
+  }
+  if (typeof passphrase !== 'string' && !isBytes(passphrase)) {
+    throw new InvalidParametersError('passphrase must be a string or Uint8Array');
+  }
+  const password = typeof passphrase === 'string' ? utf8ToBytes(passphrase) : Uint8Array.from(passphrase);
+  if (password.length === 0) throw new InvalidParametersError('passphrase must not be empty');
+  try {
+    return await argon2id({
+      password,
+      salt: Uint8Array.from(salt),
+      iterations: t,
+      memorySize: m,
+      parallelism: p,
+      hashLength: KEY_LENGTH,
+      outputType: 'binary',
+    });
+  } finally {
+    password.fill(0);
+  }
 };

@@ -23,15 +23,15 @@ export const dearmor = (text: string): Uint8Array => {
 };
 
 /** Convenience wrapper: encrypt a string and return the armored text form. */
-export const encryptToString = (
+export const encryptToString = async (
   plaintext: string,
   passphrase: string,
   options?: EncryptOptions
-): string => armor(encrypt(plaintext, passphrase, options));
+): Promise<string> => armor(await encrypt(plaintext, passphrase, options));
 
 /** Convenience wrapper: decrypt armored text back into a string. */
-export const decryptFromString = (
+export const decryptFromString = async (
   armored: string,
   passphrase: string,
   options?: DecryptOptions
-): string => new TextDecoder().decode(decrypt(dearmor(armored), passphrase, options));
+): Promise<string> => new TextDecoder().decode(await decrypt(dearmor(armored), passphrase, options));

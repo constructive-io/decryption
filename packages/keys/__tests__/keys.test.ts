@@ -205,8 +205,8 @@ describe('recipient files', () => {
     expect(() => openFileAs(forged, alice)).toThrow(KeyError);
   });
 
-  it('refuses a passphrase file', () => {
-    const file = encryptFile('x', 'correct horse battery staple', { kdf: { t: 1, m: 8192, p: 1 } });
+  it('refuses a passphrase file', async () => {
+    const file = await encryptFile('x', 'correct horse battery staple', { kdf: { t: 1, m: 8192, p: 1 } });
     expect(() => unwrapWithIdentity(parseFileHeader(file), alice)).toThrow(KeyError);
   });
 

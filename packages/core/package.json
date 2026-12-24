@@ -38,7 +38,8 @@
   "dependencies": {
     "@decryption/base": "workspace:*",
     "@decryption/ciphers": "workspace:*",
-    "@decryption/hashes": "workspace:*"
+    "@decryption/hashes": "workspace:*",
+    "hash-wasm": "4.12.0"
   },
   "devDependencies": {
     "makage": "0.3.0"

@@ -44,41 +44,41 @@ const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 const opaqueStanza = (fill: number): FileStanza => ({ type: 200, body: new Uint8Array(40).fill(fill) });
 
 describe('passphrase files', () => {
-  it('round-trips text and bytes', () => {
-    expect(text(decryptFile(encryptFile('the quick brown fox', PASSPHRASE, FAST), PASSPHRASE))).toBe(
+  it('round-trips text and bytes', async () => {
+    expect(text(await decryptFile(await encryptFile('the quick brown fox', PASSPHRASE, FAST), PASSPHRASE))).toBe(
       'the quick brown fox'
     );
     const bytes = new Uint8Array(3 * STREAM_CHUNK_SIZE + 7).map((_, i) => i % 251);
-    const opened = decryptFile(encryptFile(bytes, PASSPHRASE, FAST), PASSPHRASE);
+    const opened = await decryptFile(await encryptFile(bytes, PASSPHRASE, FAST), PASSPHRASE);
     expect(Buffer.from(opened).equals(Buffer.from(bytes))).toBe(true);
   });
 
-  it('round-trips an empty payload', () => {
-    expect(decryptFile(encryptFile('', PASSPHRASE, FAST), PASSPHRASE)).toHaveLength(0);
+  it('round-trips an empty payload', async () => {
+    await expect(decryptFile(await encryptFile('', PASSPHRASE, FAST), PASSPHRASE)).resolves.toHaveLength(0);
   });
 
-  it('starts with the magic, version 2 and the stream suite', () => {
-    const file = encryptFile('x', PASSPHRASE, FAST);
+  it('starts with the magic, version 2 and the stream suite', async () => {
+    const file = await encryptFile('x', PASSPHRASE, FAST);
     expect(text(file.subarray(0, MAGIC.length))).toBe('DCRYPT');
     expect(file[6]).toBe(FILE_VERSION);
     expect(file[7]).toBe(Suite.HkdfSha256ChaCha20Poly1305Stream);
     expect(isFileEnvelope(file)).toBe(true);
-    expect(isFileEnvelope(encrypt('x', PASSPHRASE, FAST))).toBe(false);
+    expect(isFileEnvelope(await encrypt('x', PASSPHRASE, FAST))).toBe(false);
   });
 
-  it('is different every time', () => {
-    const a = encryptFile('same', PASSPHRASE, FAST);
-    const b = encryptFile('same', PASSPHRASE, FAST);
+  it('is different every time', async () => {
+    const a = await encryptFile('same', PASSPHRASE, FAST);
+    const b = await encryptFile('same', PASSPHRASE, FAST);
     expect(bytesToHex(a)).not.toBe(bytesToHex(b));
   });
 
-  it('rejects a wrong passphrase with WrongPassphraseError', () => {
-    const file = encryptFile('secret', PASSPHRASE, FAST);
-    expect(() => decryptFile(file, 'not the passphrase')).toThrow(WrongPassphraseError);
+  it('rejects a wrong passphrase with WrongPassphraseError', async () => {
+    const file = await encryptFile('secret', PASSPHRASE, FAST);
+    await expect(decryptFile(file, 'not the passphrase')).rejects.toThrow(WrongPassphraseError);
   });
 
-  it('records the kdf parameters and rejects a downgrade', () => {
-    const file = encryptFile('secret', PASSPHRASE, { kdf: { t: 2, m: 8192, p: 1 } });
+  it('records the kdf parameters and rejects a downgrade', async () => {
+    const file = await encryptFile('secret', PASSPHRASE, { kdf: { t: 2, m: 8192, p: 1 } });
     const header = parseFileHeader(file);
     expect(isPassphraseFile(header)).toBe(true);
     // stanza body: t u32 | m u32 | p u8 | salt | wrapped key
@@ -90,16 +90,16 @@ describe('passphrase files', () => {
     const tampered = Uint8Array.from(file);
     const stanzaBody = MAGIC.length + 2 + 2 + 3;
     new DataView(tampered.buffer).setUint32(stanzaBody, 1);
-    expect(() => decryptFile(tampered, PASSPHRASE)).toThrow(WrongPassphraseError);
+    await expect(decryptFile(tampered, PASSPHRASE)).rejects.toThrow(WrongPassphraseError);
 
     // Below the accepted minimum the parameters are refused before any key is derived.
     new DataView(tampered.buffer).setUint32(stanzaBody + 4, 8);
-    expect(() => decryptFile(tampered, PASSPHRASE)).toThrow(CorruptEnvelopeError);
+    await expect(decryptFile(tampered, PASSPHRASE)).rejects.toThrow(CorruptEnvelopeError);
   });
 
-  it('does not open a version 1 envelope, and version 1 does not open a file', () => {
-    expect(() => decryptFile(encrypt('x', PASSPHRASE, FAST), PASSPHRASE)).toThrow(UnsupportedEnvelopeError);
-    expect(() => decrypt(encryptFile('x', PASSPHRASE, FAST), PASSPHRASE)).toThrow(UnsupportedEnvelopeError);
+  it('does not open a version 1 envelope, and version 1 does not open a file', async () => {
+    await expect(decryptFile(await encrypt('x', PASSPHRASE, FAST), PASSPHRASE)).rejects.toThrow(UnsupportedEnvelopeError);
+    await expect(decrypt(await encryptFile('x', PASSPHRASE, FAST), PASSPHRASE)).rejects.toThrow(UnsupportedEnvelopeError);
   });
 });
 
@@ -158,8 +158,8 @@ describe('file header', () => {
     expect(() => verifyFileHeader(header, generateFileKey())).toThrow(CorruptEnvelopeError);
   });
 
-  it('refuses a passphrase stanza next to other stanzas', () => {
-    const passphrase = wrapWithPassphrase(fileKey, PASSPHRASE, FAST.kdf);
+  it('refuses a passphrase stanza next to other stanzas', async () => {
+    const passphrase = await wrapWithPassphrase(fileKey, PASSPHRASE, FAST.kdf);
     expect(() => encodeFileHeader(fileKey, [passphrase, opaqueStanza(1)])).toThrow(InvalidParametersError);
   });
 
@@ -178,10 +178,10 @@ describe('file header', () => {
     expect(() => parseFileHeader(zeroCount)).toThrow(CorruptEnvelopeError);
   });
 
-  it('says so when a recipient file is opened with a passphrase', () => {
+  it('says so when a recipient file is opened with a passphrase', async () => {
     const header = parseFileHeader(encodeFileHeader(fileKey, [opaqueStanza(1)]));
     expect(isPassphraseFile(header)).toBe(false);
-    expect(() => unwrapWithPassphrase(header, PASSPHRASE)).toThrow(InvalidParametersError);
+    await expect(unwrapWithPassphrase(header, PASSPHRASE)).rejects.toThrow(InvalidParametersError);
   });
 });
 
@@ -235,11 +235,11 @@ describe('node Buffers', () => {
   const offsetBuffer = (bytes: Uint8Array): Buffer =>
     Buffer.concat([Buffer.alloc(13, 0xee), Buffer.from(bytes)]).subarray(13);
 
-  it('opens a file held in a Buffer that does not start at offset zero', () => {
-    const file = offsetBuffer(encryptFile('held in a buffer', PASSPHRASE, FAST));
+  it('opens a file held in a Buffer that does not start at offset zero', async () => {
+    const file = offsetBuffer(await encryptFile('held in a buffer', PASSPHRASE, FAST));
     expect(file.byteOffset).not.toBe(0);
-    expect(text(decryptFile(file, PASSPHRASE))).toBe('held in a buffer');
-    expect(text(decryptFile(Buffer.from(file), PASSPHRASE))).toBe('held in a buffer');
+    expect(text(await decryptFile(file, PASSPHRASE))).toBe('held in a buffer');
+    expect(text(await decryptFile(Buffer.from(file), PASSPHRASE))).toBe('held in a buffer');
   });
 
   it('keeps its own copy of a header parsed from a Buffer the caller then reuses', () => {
@@ -253,11 +253,11 @@ describe('node Buffers', () => {
 });
 
 describe('armored files', () => {
-  it('round-trips through the text form', () => {
-    const armored = armorFile(encryptFile('paste me anywhere', PASSPHRASE, FAST));
+  it('round-trips through the text form', async () => {
+    const armored = armorFile(await encryptFile('paste me anywhere', PASSPHRASE, FAST));
     expect(armored.startsWith(FILE_ARMOR_PREFIX)).toBe(true);
     expect(armored).not.toMatch(/\s/);
-    expect(text(decryptFile(dearmorFile(`  ${armored}\n`), PASSPHRASE))).toBe('paste me anywhere');
+    expect(text(await decryptFile(dearmorFile(`  ${armored}\n`), PASSPHRASE))).toBe('paste me anywhere');
   });
 
   it('rejects other prefixes and bad base64', () => {

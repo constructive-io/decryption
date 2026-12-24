@@ -85,7 +85,7 @@ const create = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => 
       confirm: true,
       message: 'Passphrase to encrypt the new mnemonic',
     });
-    const envelope = armor(encrypt(mnemonic, passphrase, { kdf: resolveKdf(argv.kdf) }));
+    const envelope = armor(await encrypt(mnemonic, passphrase, { kdf: resolveKdf(argv.kdf) }));
     emit(argv, { accounts, mnemonic: envelope }, () =>
       [...accounts.map((account) => `${account.network}\t${account.address}`), '', envelope].join('\n')
     );

@@ -131,16 +131,16 @@ export const parseHeader = (envelope: Uint8Array): EnvelopeHeader => {
  * `magic || version || suite || argon2id params || salt || nonce || ciphertext || tag`.
  * The header is authenticated, so cost parameters cannot be downgraded by an attacker.
  */
-export const encrypt = (
+export const encrypt = async (
   plaintext: Uint8Array | string,
   passphrase: string | Uint8Array,
   options: EncryptOptions = {}
-): Uint8Array => {
+): Promise<Uint8Array> => {
   const kdf = resolveKdfParams(options.kdf ?? DEFAULT_KDF_PROFILE);
   const salt = generateSalt();
   const nonce = randomBytes(NONCE_LENGTH);
   const header = encodeHeader({ version: VERSION, suite: Suite.Argon2idXChaCha20Poly1305, kdf, salt, nonce });
-  const key = deriveKey(passphrase, salt, kdf);
+  const key = await deriveKey(passphrase, salt, kdf);
   try {
     const aad = concatBytes(header, toBytes(options.aad));
     const ciphertext = xchacha20poly1305(key, nonce, aad).encrypt(toBytes(plaintext));
@@ -163,13 +163,13 @@ export interface DerivedEnvelopeKey {
 }
 
 /** Runs the KDF once, yielding a handle usable with {@link encryptWithDerivedKey}. */
-export const deriveEnvelopeKey = (
+export const deriveEnvelopeKey = async (
   passphrase: string | Uint8Array,
   kdf: KdfProfile | KdfParams = DEFAULT_KDF_PROFILE
-): DerivedEnvelopeKey => {
+): Promise<DerivedEnvelopeKey> => {
   const params = resolveKdfParams(kdf);
   const salt = generateSalt();
-  return { key: deriveKey(passphrase, salt, params), salt, kdf: params };
+  return { key: await deriveKey(passphrase, salt, params), salt, kdf: params };
 };
 
 /**
@@ -198,13 +198,13 @@ export const encryptWithDerivedKey = (
  * Decrypts an envelope produced by {@link encrypt}. A wrong passphrase raises
  * {@link WrongPassphraseError} — this format never returns an empty string on failure.
  */
-export const decrypt = (
+export const decrypt = async (
   envelope: Uint8Array,
   passphrase: string | Uint8Array,
   options: DecryptOptions = {}
-): Uint8Array => {
+): Promise<Uint8Array> => {
   const header = parseHeader(envelope);
-  const key = deriveKey(passphrase, header.salt, header.kdf);
+  const key = await deriveKey(passphrase, header.salt, header.kdf);
   try {
     return decryptBody(envelope, key, header, options);
   } finally {

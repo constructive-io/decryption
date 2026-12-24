@@ -1,4 +1,6 @@
 import { deriveKey, parseHeader, WrongPassphraseError } from '@decryption/core';
+import { argon2id } from '@decryption/hashes/argon2';
+import { utf8ToBytes } from '@decryption/hashes/utils';
 import { promises as fs } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -22,6 +24,28 @@ afterAll(async () => {
 });
 
 describe('Vault', () => {
+  it('opens a snapshot written by the legacy Argon2id implementation without rewriting it', async () => {
+    const file = path.join(dir, 'legacy.dcrypt');
+    const options = { file, passphrase: PASSPHRASE, modulePath: MODULE_PATH };
+    const vault = await Vault.open({
+      ...options,
+      kdf: FAST,
+      deriveKey: (passphrase, salt, params) =>
+        argon2id(utf8ToBytes(passphrase), salt, { ...params, dkLen: 32 }),
+    });
+    await vault.createItem('note', 'Legacy snapshot');
+    await vault.lock();
+    const original = await fs.readFile(file);
+
+    const reopened = await Vault.open(options);
+    try {
+      expect((await reopened.listItems()).map((item) => item.title)).toEqual(['Legacy snapshot']);
+    } finally {
+      await reopened.lock();
+    }
+    expect(await fs.readFile(file)).toEqual(original);
+  });
+
   it('initializes, stores, persists and reopens', async () => {
     const file = path.join(dir, 'vault.dcrypt');
     const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
@@ -242,7 +266,7 @@ describe('Vault', () => {
     derive.mockClear();
     await expect(Vault.open({ ...options, passphrase: 'wrong' })).rejects.toThrow(WrongPassphraseError);
     expect(derive).toHaveBeenCalledTimes(1);
-    expect(derive.mock.results[0].value).toEqual(new Uint8Array(32));
+    await expect(derive.mock.results[0].value).resolves.toEqual(new Uint8Array(32));
   });
 
   it('caches TOTP inputs for ticks, invalidates on edits, and clears inputs on lock', async () => {

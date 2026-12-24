@@ -147,7 +147,7 @@ export const encryptCommand = async (argv: ParsedArgs, prompter: Inquirerer): Pr
     input.close();
   }
   const passphrase = await resolvePassphrase(newArgv, prompter, { confirm: true });
-  const envelope = encrypt(plaintext, passphrase, {
+  const envelope = await encrypt(plaintext, passphrase, {
     kdf: resolveKdf(newArgv.kdf),
     aad: aadOf(newArgv),
   });
@@ -198,7 +198,7 @@ const passphraseFileEncryptor = async (
   const passphrase = await resolvePassphrase(argv, prompter, { confirm: true });
   const fileKey = generateFileKey();
   try {
-    return createFileEncryptor(fileKey, [wrapWithPassphrase(fileKey, passphrase, kdf)]);
+    return createFileEncryptor(fileKey, [await wrapWithPassphrase(fileKey, passphrase, kdf)]);
   } finally {
     fileKey.fill(0);
   }
@@ -224,7 +224,7 @@ export const decryptCommand = async (argv: ParsedArgs, prompter: Inquirerer): Pr
       // A version 1 envelope that was never armored. Small by construction: read it whole.
       const envelope = await reader.all();
       const passphrase = await resolvePassphrase(newArgv, prompter);
-      await writePlaintext(newArgv, decrypt(envelope, passphrase, { aad: aadOf(newArgv) }));
+      await writePlaintext(newArgv, await decrypt(envelope, passphrase, { aad: aadOf(newArgv) }));
       return;
     }
 
@@ -234,7 +234,7 @@ export const decryptCommand = async (argv: ParsedArgs, prompter: Inquirerer): Pr
       return;
     }
     const passphrase = await resolvePassphrase(newArgv, prompter);
-    await writePlaintext(newArgv, decrypt(dearmor(text), passphrase, { aad: aadOf(newArgv) }));
+    await writePlaintext(newArgv, await decrypt(dearmor(text), passphrase, { aad: aadOf(newArgv) }));
   } finally {
     input.close();
   }
@@ -261,7 +261,7 @@ const unlockFileKey = async (
       `this identity (${mine}) is not a recipient; recipients are ${recipients.join(', ') || 'none'}`
     );
   }
-  const identity = loadIdentity(
+  const identity = await loadIdentity(
     await resolvePassphrase(argv, prompter, {
       message: 'Identity passphrase',
       remembered: 'identity',
