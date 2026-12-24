@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [0.6.1](https://github.com/constructive-io/decryption/compare/@decryption/keys@0.6.0...@decryption/keys@0.6.1) (2026-12-24)
+
+**Note:** Version bump only for package @decryption/keys
+
 # [0.6.0](https://github.com/constructive-io/decryption/compare/@decryption/keys@0.5.5...@decryption/keys@0.6.0) (2026-12-24)
 
 ### Performance Improvements

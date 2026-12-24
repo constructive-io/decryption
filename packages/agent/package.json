@@ -1,6 +1,6 @@
 {
   "name": "@decryption/agent",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Lend vault secrets to local agents without the master password: a local socket, per-item opt-in, approval and time-boxed grants",
   "author": "Constructive <developers@constructive.io>",
   "main": "index.js",
