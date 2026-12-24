@@ -12,7 +12,14 @@ import { Copy } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
-import type { AgentActivity, AgentStatus, Grant, VaultItem } from '../../../shared/api';
+import type {
+  AgentAccess,
+  AgentActivity,
+  AgentSharedItem,
+  AgentStatus,
+  Grant,
+} from '../../../shared/api';
+import { AgentAccessControl } from '../components/AgentAccessControl';
 import { dcrypt } from '../lib/ipc';
 
 const EXAMPLE = 'dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list';
@@ -36,7 +43,7 @@ const copyText = (text: string): void => {
 
 export const AgentsScreen = () => {
   const [status, setStatus] = useState<AgentStatus | null>(null);
-  const [shared, setShared] = useState<VaultItem[]>([]);
+  const [shared, setShared] = useState<AgentSharedItem[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
   const [activity, setActivity] = useState<AgentActivity[]>([]);
   const [busy, setBusy] = useState(false);
@@ -98,9 +105,21 @@ export const AgentsScreen = () => {
     await refresh();
   };
 
-  const unshare = (item: VaultItem) =>
-    act(() => dcrypt.agents.setShared(item.id, false), `Agents can no longer ask for “${item.title}”`);
+  /** "Allow" is confirmed in a native dialog first, and may come back unchanged. */
+  const setAccess = ({ item }: AgentSharedItem, access: AgentAccess) =>
+    act(async () => {
+      const now = await dcrypt.agents.setAccess(item.id, access);
+      if (now !== access) return;
+      toast.success(
+        now === 'never'
+          ? `Agents can no longer use “${item.title}”`
+          : now === 'ask'
+            ? `Agents must ask before using “${item.title}”`
+            : `Agents may use “${item.title}” without asking`
+      );
+    });
 
+  const unasked = shared.filter((entry) => entry.level === 'allow').length;
   const stateLine = !status
     ? ''
     : !status.enabled
@@ -108,7 +127,11 @@ export const AgentsScreen = () => {
       : status.error
         ? `Could not start: ${status.error}`
         : status.serving
-          ? 'On. Agents can ask; you approve each request.'
+          ? unasked === 0
+            ? 'On. Agents can ask; you approve each request.'
+            : `On. Agents can ask; you approve each request, except for the ${
+              unasked === 1 ? 'one item' : `${unasked} items`
+            } you allow without asking.`
           : 'Starting…';
 
   return (
@@ -122,8 +145,8 @@ export const AgentsScreen = () => {
               <CardTitle>Agent access</CardTitle>
               <CardDescription>
                 Let coding agents and scripts on this computer borrow a secret for one command,
-                without ever seeing your master password. You choose which items they may ask for,
-                and you approve every request here.
+                without ever seeing your master password. You choose which items they may use, and
+                for each one whether they must ask you first.
               </CardDescription>
             </div>
             <Switch
@@ -167,28 +190,34 @@ export const AgentsScreen = () => {
 
       <Card>
         <CardHeader>
-          <CardTitle>Shared items</CardTitle>
+          <CardTitle>What agents can use</CardTitle>
           <CardDescription>
-            The only items an agent can ask for, all from your personal vault. Everything else
-            stays invisible to them: they cannot even tell it exists.
+            The only items an agent can reach, all from your personal vault. Everything else stays
+            invisible to them: they cannot even tell it exists. “Ask me” items need your approval
+            each time. “Allow” items are handed over without asking, to any program running as you,
+            whenever Decryption is unlocked.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {shared.length === 0 ? (
             <p className="text-muted-foreground text-sm">
-              Nothing is shared. Open an item of your personal vault and turn on “Agents may use
-              this”.
+              Nothing yet. Open an item of your personal vault and set “Agents” to “Ask me”.
             </p>
           ) : (
-            shared.map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
+            shared.map((entry) => (
+              <div
+                key={entry.item.id}
+                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
+              >
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-medium">{item.title}</span>
-                  <Badge variant="secondary">{item.kind.replace('_', ' ')}</Badge>
+                  <span className="truncate font-medium">{entry.item.title}</span>
+                  <Badge variant="secondary">{entry.item.kind.replace('_', ' ')}</Badge>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => void unshare(item)}>
-                  Stop sharing
-                </Button>
+                <AgentAccessControl
+                  value={entry.level}
+                  label={`What agents may do with ${entry.item.title}`}
+                  onChange={(access) => void setAccess(entry, access)}
+                />
               </div>
             ))
           )}
@@ -201,8 +230,8 @@ export const AgentsScreen = () => {
             <div className="flex flex-col gap-1.5">
               <CardTitle>Allowed for now</CardTitle>
               <CardDescription>
-                Requests you allowed for an hour. Each covers one caller, in one folder, for one
-                secret.
+                “Ask me” requests you allowed for an hour. Each covers one caller, in one folder,
+                for one secret.
               </CardDescription>
             </div>
             {grants.length > 0 && (
@@ -214,7 +243,9 @@ export const AgentsScreen = () => {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {grants.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Nothing. Every request will ask you first.</p>
+            <p className="text-muted-foreground text-sm">
+              Nothing. Every request for an “Ask me” item will ask you first.
+            </p>
           ) : (
             grants.map((grant) => (
               <div key={grant.id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
@@ -252,16 +283,22 @@ export const AgentsScreen = () => {
               <div key={entry.id} className="flex items-baseline gap-3 border-b py-1.5 text-sm last:border-0">
                 <span className="w-28 shrink-0 text-xs text-muted-foreground">{when(entry.occurredAt)}</span>
                 <span className="min-w-0 flex-1 truncate">
-                  {entry.action === 'agent_reveal' ? (
+                  {entry.action === 'agent_reveal' || entry.action === 'agent_reveal_allowed' ? (
                     <>
                       <span className="font-medium">{entry.actor ?? 'An agent'}</span> used{' '}
                       {entry.itemTitle ?? 'a deleted item'}
                       {entry.fieldName ? ` › ${entry.fieldName}` : ''}
+                      {entry.action === 'agent_reveal_allowed' ? ', without asking' : ''}
                     </>
                   ) : (
                     <>
-                      You {entry.action === 'agent_share' ? 'shared' : 'stopped sharing'}{' '}
-                      {entry.itemTitle ?? 'a deleted item'} with agents
+                      You{' '}
+                      {entry.action === 'agent_unshare'
+                        ? 'stopped agents using'
+                        : entry.action === 'agent_allow'
+                          ? 'let agents use, without asking,'
+                          : 'let agents ask for'}{' '}
+                      {entry.itemTitle ?? 'a deleted item'}
                     </>
                   )}
                 </span>

@@ -16,8 +16,8 @@ import { existsSync, promises as fs, readFileSync } from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { describeApproval } from '../shared/agent-prompt';
-import type { AgentActivity, AgentStatus } from '../shared/api';
+import { describeAllow, describeApproval } from '../shared/agent-prompt';
+import type { AgentAccess, AgentActivity, AgentSharedItem, AgentStatus } from '../shared/api';
 import { appDataPath, VaultService } from './vault-service';
 
 const settingsFile = (): string => path.join(appDataPath(), 'config', 'agent.json');
@@ -138,9 +138,43 @@ export class AgentService {
     this.broker.grants.clear();
   }
 
-  /** An item stopped being shared: its grants go with it. */
-  forgetItem(itemId: string): void {
+  /** Every item agents can reach, and how. */
+  async shared(): Promise<AgentSharedItem[]> {
+    const vault = this.vaults.personal();
+    const levels = new Map((await vault.agentAccess()).map((entry) => [entry.itemId, entry.level]));
+    const shared: AgentSharedItem[] = [];
+    for (const item of await vault.listItems()) {
+      const level = levels.get(item.id);
+      if (level) shared.push({ item, level });
+    }
+    return shared;
+  }
+
+  /**
+   * Set what agents may do with an item, and answer with what is now in
+   * force. Lowering it takes effect at once. Raising it to "allow" takes the
+   * same proof as approving a request, because it approves every later one:
+   * a native dialog, and a finger where there is Touch ID. If that is
+   * declined, nothing changes.
+   */
+  async setAccess(itemId: string, access: AgentAccess): Promise<AgentAccess> {
+    const vault = this.vaults.personal();
+    const before = await vault.agentAccessOf(itemId);
+    if (before === access) return before;
+    if (access === 'allow') {
+      const item = (await vault.listItems()).find((entry) => entry.id === itemId);
+      if (!item) throw new Error('that item is not in your personal vault');
+      if (!(await this.confirmAllow(item.title))) return before;
+      // the confirmation may have outlived the session it was asked in
+      if (vault.isLocked) throw new Error('vault is locked');
+    }
+    await vault.setAgentAccess(itemId, access);
+    // whatever was allowed for an hour was allowed under the old setting
     this.broker.grants.revokeItem(itemId);
+    // on disk before this returns: a crash cannot bring back what was just taken away
+    await vault.save();
+    this.changed();
+    return access;
   }
 
   /** Agent-related audit entries, newest first, with item titles attached. */
@@ -202,47 +236,92 @@ export class AgentService {
    * vault locked, or agent access was turned off.
    */
   private async approve(request: ApprovalRequest, context: RequestContext): Promise<Decision> {
-    const window = this.window();
-    if (!window || window.isDestroyed() || context.signal.aborted) return 'deny';
-    if (window.isMinimized()) window.restore();
-    window.show();
-    app.focus({ steal: true });
-
     const text = describeApproval(request, tildify);
-    const over = new AbortController();
-    const end = (): void => over.abort();
-    const timer = setTimeout(end, APPROVAL_TIMEOUT_MS);
-    context.signal.addEventListener('abort', end, { once: true });
-    try {
-      const { response } = await dialog.showMessageBox(window, {
-        type: 'warning',
+    const choice = await this.confirm(
+      {
         title: 'Agent request',
         message: text.title,
         detail: text.detail,
         buttons: ['Deny', 'Allow once', 'Allow for 1 hour'],
+        reason: `let ${text.caller} use ${text.what}`,
+      },
+      context.signal
+    );
+    return choice === 2 ? 'grant' : choice === 1 ? 'once' : 'deny';
+  }
+
+  /** Confirm that an item may be released without asking from now on. */
+  private async confirmAllow(itemTitle: string): Promise<boolean> {
+    const text = describeAllow(itemTitle);
+    const locked = new AbortController();
+    const forget = this.vaults.onLock(() => locked.abort());
+    try {
+      const choice = await this.confirm(
+        {
+          title: 'Agent access',
+          message: text.title,
+          detail: text.detail,
+          buttons: ['Cancel', 'Allow without asking'],
+          reason: `let agents use ${text.what} without asking`,
+        },
+        locked.signal
+      );
+      return choice === 1;
+    } finally {
+      forget();
+    }
+  }
+
+  /**
+   * Show a native dialog whose first button means no, then ask for a finger
+   * where there is Touch ID. Answers with the button chosen, or 0 for
+   * anything else: no window, a closed dialog, a refused finger, the
+   * deadline, or `ended` aborting.
+   */
+  private async confirm(
+    ask: { title: string; message: string; detail: string; buttons: string[]; reason: string },
+    ended: AbortSignal
+  ): Promise<number> {
+    const window = this.window();
+    if (!window || window.isDestroyed() || ended.aborted) return 0;
+    if (window.isMinimized()) window.restore();
+    window.show();
+    app.focus({ steal: true });
+
+    const over = new AbortController();
+    const end = (): void => over.abort();
+    const timer = setTimeout(end, APPROVAL_TIMEOUT_MS);
+    ended.addEventListener('abort', end, { once: true });
+    try {
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning',
+        title: ask.title,
+        message: ask.message,
+        detail: ask.detail,
+        buttons: ask.buttons,
         defaultId: 0,
         cancelId: 0,
         noLink: true,
         signal: over.signal,
       });
-      if (over.signal.aborted || response === 0) return 'deny';
+      if (over.signal.aborted || response === 0) return 0;
 
       if (process.platform === 'darwin' && systemPreferences.canPromptTouchID()) {
         const touched = await Promise.race([
-          systemPreferences.promptTouchID(`let ${text.caller} use ${text.what}`).then(
+          systemPreferences.promptTouchID(ask.reason).then(
             () => true,
             () => false
           ),
           aborted(over.signal).then(() => false),
         ]);
-        if (!touched || over.signal.aborted) return 'deny';
+        if (!touched || over.signal.aborted) return 0;
       }
-      return response === 2 ? 'grant' : 'once';
+      return response;
     } catch {
-      return 'deny';
+      return 0;
     } finally {
       clearTimeout(timer);
-      context.signal.removeEventListener('abort', end);
+      ended.removeEventListener('abort', end);
     }
   }
 }

@@ -43,6 +43,8 @@ import {
 } from './sealed';
 import {
   AbsorbResult,
+  AgentAccess,
+  AgentLevel,
   AuditEntry,
   FieldPurpose,
   ItemKind,
@@ -303,11 +305,8 @@ export class Vault {
     // later changes are written to be re-runnable, so the module's own deploy
     // script is the single source of truth for upgrading an older snapshot
     for (const change of ADDED_CHANGES) {
-      const present = await db.query<{ found: string | null }>(
-        'SELECT to_regclass($1)::text AS found',
-        [change.probe]
-      );
-      if (present.rows[0]?.found) continue;
+      const present = await db.query(change.applied);
+      if (present.rows.length) continue;
       const script = path.join(modulePath, 'deploy', `${change.name}.sql`);
       await db.exec(await fs.readFile(script, 'utf8'));
       changed = true;
@@ -774,36 +773,51 @@ export class Vault {
   // ─── agent access ─────────────────────────────────────────────────────────
 
   /**
-   * Opt an item in to (or out of) being requested by local agents. Nothing is
-   * reachable by an agent until this is set; the check is enforced in SQL by
-   * `dcrypt_vault.agent_reveal_field`, not by callers.
+   * Set what local agents may do with an item: never see it, ask for it, or
+   * use it without asking. Nothing is reachable by an agent until this is
+   * set; the check is enforced in SQL by `dcrypt_vault.agent_reveal_field`,
+   * not by callers. Setting the level it already has changes nothing.
    */
-  async setAgentAccess(itemId: string, allowed: boolean): Promise<void> {
-    if (allowed) {
-      await this.database.query(
-        'INSERT INTO dcrypt_vault.agent_access (item_id) VALUES ($1) ON CONFLICT DO NOTHING',
-        [itemId]
-      );
-    } else {
+  async setAgentAccess(itemId: string, access: AgentAccess): Promise<void> {
+    if (!AGENT_ACCESS.includes(access)) throw new Error(`unknown agent access "${String(access)}"`);
+    if ((await this.agentAccessOf(itemId)) === access) return;
+    if (access === 'never') {
       await this.database.query('DELETE FROM dcrypt_vault.agent_access WHERE item_id = $1', [
         itemId,
       ]);
+    } else {
+      await this.database.query(
+        `INSERT INTO dcrypt_vault.agent_access (item_id, level) VALUES ($1, $2)
+         ON CONFLICT (item_id) DO UPDATE SET level = EXCLUDED.level, granted_at = now()`,
+        [itemId, access]
+      );
     }
     await this.database.query(
       'INSERT INTO dcrypt_vault.audit_log (item_id, action) VALUES ($1, $2)',
-      [itemId, allowed ? 'agent_share' : 'agent_unshare']
+      [itemId, AGENT_ACCESS_ACTION[access]]
     );
   }
 
-  /** Ids of every item agents may ask for, trashed items excluded. */
-  async agentAccessItemIds(): Promise<string[]> {
-    const result = await this.database.query<{ item_id: string }>(
-      `SELECT a.item_id FROM dcrypt_vault.agent_access a
+  /** What agents may do with one item. A trashed item is never reachable. */
+  async agentAccessOf(itemId: string): Promise<AgentAccess> {
+    const result = await this.database.query<{ level: AgentLevel }>(
+      `SELECT a.level FROM dcrypt_vault.agent_access a
+       JOIN dcrypt_vault.items i ON i.id = a.item_id
+       WHERE a.item_id = $1 AND i.deleted_at IS NULL`,
+      [itemId]
+    );
+    return result.rows[0]?.level ?? 'never';
+  }
+
+  /** Every item agents can reach and at which level, trashed items excluded. */
+  async agentAccess(): Promise<{ itemId: string; level: AgentLevel }[]> {
+    const result = await this.database.query<{ item_id: string; level: AgentLevel }>(
+      `SELECT a.item_id, a.level FROM dcrypt_vault.agent_access a
        JOIN dcrypt_vault.items i ON i.id = a.item_id
        WHERE i.deleted_at IS NULL
-       ORDER BY a.granted_at`
+       ORDER BY a.granted_at, a.item_id`
     );
-    return result.rows.map((row) => row.item_id);
+    return result.rows.map((row) => ({ itemId: row.item_id, level: row.level }));
   }
 
   /**
@@ -1366,11 +1380,24 @@ const ADDED_TABLES = [
 
 /**
  * pgpm changes added after vaults already existed, each re-runnable, with a
- * relation whose presence proves the change was applied. See ensureSchema.
+ * query that returns a row once the change has been applied. See ensureSchema.
  */
-const ADDED_CHANGES: readonly { name: string; probe: string }[] = [
-  { name: 'schemas/dcrypt_vault/agent_access', probe: 'dcrypt_vault.agent_access' },
+const ADDED_CHANGES: readonly { name: string; applied: string }[] = [
+  {
+    name: 'schemas/dcrypt_vault/agent_access',
+    applied: `SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'dcrypt_vault' AND table_name = 'agent_access' AND column_name = 'level'`,
+  },
 ];
+
+const AGENT_ACCESS: readonly AgentAccess[] = ['never', 'ask', 'allow'];
+
+/** The audit entry written when an item's agent access changes. */
+const AGENT_ACCESS_ACTION: Record<AgentAccess, string> = {
+  never: 'agent_unshare',
+  ask: 'agent_share',
+  allow: 'agent_allow',
+};
 
 interface CopySpec {
   table: string;
@@ -1429,7 +1456,7 @@ const COPY_ORDER: CopySpec[] = [
   { table: 'tags', columns: ['id', 'name'], onConflict: '(name) DO NOTHING' },
   { table: 'item_tags', columns: ['item_id', 'tag_id'], onConflict: 'DO NOTHING' },
   { table: 'urls', columns: ['id', 'item_id', 'url'], onConflict: 'DO NOTHING' },
-  { table: 'agent_access', columns: ['item_id', 'granted_at'], onConflict: 'DO NOTHING' },
+  { table: 'agent_access', columns: ['item_id', 'level', 'granted_at'], onConflict: 'DO NOTHING' },
   {
     table: 'audit_log',
     columns: ['id', 'item_id', 'field_name', 'action', 'actor', 'occurred_at'],

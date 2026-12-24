@@ -9,6 +9,7 @@ import { existsSync } from 'fs';
 import * as path from 'path';
 
 import {
+  AgentAccess,
   CHANNELS,
   CreateKeyRequest,
   CreatePrincipalRequest,
@@ -415,23 +416,15 @@ export const registerIpc = (service: VaultService, agents: AgentService): void =
   // everyone it is shared with, and this choice must stay on this computer.
   handle(CHANNELS.agentsStatus, () => agents.status());
   handle(CHANNELS.agentsSetEnabled, (enabled: boolean) => agents.setEnabled(enabled === true));
-  handle(CHANNELS.agentsShared, async () => {
-    const vault = service.personal();
-    const shared = new Set(await vault.agentAccessItemIds());
-    return (await vault.listItems()).filter((item) => shared.has(item.id));
-  });
-  handle(CHANNELS.agentsIsShared, async (itemId: string) =>
-    service.activeName() === DEFAULT_VAULT
-      ? (await service.personal().agentAccessItemIds()).includes(assertString(itemId))
-      : null
+  handle(CHANNELS.agentsShared, () => agents.shared());
+  handle(CHANNELS.agentsAccess, async (itemId: string) =>
+    service.activeName() === DEFAULT_VAULT ? service.personal().agentAccessOf(assertString(itemId)) : null
   );
-  handle(CHANNELS.agentsSetShared, async (itemId: string, shared: boolean) => {
-    const vault = service.personal();
-    await vault.setAgentAccess(assertString(itemId), shared === true);
-    if (shared !== true) agents.forgetItem(itemId);
-    // on disk before this returns: a crash cannot bring back what was just taken away
-    await vault.save();
-  });
+  // raising an item to "allow" is confirmed in main, in a native dialog: a
+  // page that could be scripted must not be able to switch off the asking
+  handle(CHANNELS.agentsSetAccess, (itemId: string, access: AgentAccess) =>
+    agents.setAccess(assertString(itemId), assertString(access) as AgentAccess)
+  );
   handle(CHANNELS.agentsGrants, () => agents.grants());
   handle(CHANNELS.agentsRevoke, (grantId: string) => agents.revoke(assertString(grantId)));
   handle(CHANNELS.agentsRevokeAll, () => agents.revokeAll());

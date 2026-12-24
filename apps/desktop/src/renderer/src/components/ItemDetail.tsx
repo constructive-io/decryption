@@ -13,16 +13,16 @@ import { Button } from '@constructive-io/ui/button';
 import { Input } from '@constructive-io/ui/input';
 import { Progress } from '@constructive-io/ui/progress';
 import { Separator } from '@constructive-io/ui/separator';
-import { Switch } from '@constructive-io/ui/switch';
 import { Check, Copy, Eye, EyeOff, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
-import type { TotpEntry, VaultFieldMeta, VaultItem, VaultTag } from '../../../shared/api';
+import type { AgentAccess, TotpEntry, VaultFieldMeta, VaultItem, VaultTag } from '../../../shared/api';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
 import { loadVisibleFields } from '../lib/item-fields';
 import { fieldLabel } from '../lib/item-labels';
 import { errorText } from '../lib/passphrase-prompt';
+import { AgentAccessControl, agentAccessMeans } from './AgentAccessControl';
 import { BrandGlyph, useBrandIcons } from './BrandGlyph';
 
 const KIND_LABEL: Record<string, string> = {
@@ -75,25 +75,26 @@ export const ItemDetail = ({
   const [removing, setRemoving] = useState<VaultFieldMeta | null>(null);
   const icons = useBrandIcons([item.title]);
   /** Null where the item cannot be lent to agents: it is not in the personal vault. */
-  const [agentShared, setAgentShared] = useState<boolean | null>(null);
+  const [agentAccess, setAgentAccess] = useState<AgentAccess | null>(null);
+  const [settingAccess, setSettingAccess] = useState(false);
 
   const refresh = useCallback(async () => {
     const version = ++loadVersion.current;
     setRevealed({});
     setEditing(null);
     try {
-      const [fields, nextUrls, nextTags, shared] = await Promise.all([
+      const [fields, nextUrls, nextTags, access] = await Promise.all([
         dcrypt.fields.list(item.id),
         dcrypt.organize.urls(item.id),
         dcrypt.organize.tags(item.id),
-        dcrypt.agents.isShared(item.id)
+        dcrypt.agents.access(item.id)
       ]);
       const values = await loadVisibleFields(fields, (name) => dcrypt.fields.reveal(item.id, name));
       if (version !== loadVersion.current) return;
       setLoaded({ itemId: item.id, fields, values });
       setUrls(nextUrls);
       setTags(nextTags);
-      setAgentShared(shared);
+      setAgentAccess(access);
     } catch (err) {
       if (version === loadVersion.current) toast.error(errorText(err));
     }
@@ -224,20 +225,27 @@ export const ItemDetail = ({
     onChanged();
   };
 
-  const toggleAgentShared = async (shared: boolean) => {
+  const changeAgentAccess = async (wanted: AgentAccess) => {
+    setSettingAccess(true);
     try {
-      await dcrypt.agents.setShared(item.id, shared);
+      // "allow" is confirmed in a native dialog first, and may come back unchanged
+      const now = await dcrypt.agents.setAccess(item.id, wanted);
+      setAgentAccess(now);
+      if (now === wanted) {
+        toast.success(
+          now === 'never'
+            ? `Agents can no longer use “${item.title}”`
+            : now === 'ask'
+              ? `Agents may ask for “${item.title}”. You approve each request.`
+              : `Agents may use “${item.title}” without asking`
+        );
+      }
     } catch (err) {
-      // the switch keeps showing what is true
+      // the control keeps showing what is true
       toast.error(errorText(err));
-      return;
+    } finally {
+      setSettingAccess(false);
     }
-    setAgentShared(shared);
-    toast.success(
-      shared
-        ? `Agents may now ask for “${item.title}”. You still approve each request.`
-        : `Agents can no longer ask for “${item.title}”`
-    );
   };
 
   const trash = async () => {
@@ -312,20 +320,18 @@ export const ItemDetail = ({
         </div>
       </div>
 
-      {agentShared !== null && (
-        <label className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+      {agentAccess !== null && (
+        <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
           <span className="flex flex-col">
-            <span className="text-sm font-medium">Agents may use this</span>
-            <span className="text-xs text-muted-foreground">
-              Coding agents and scripts can ask to borrow it for one command. You approve each request.
-            </span>
+            <span className="text-sm font-medium">Agents</span>
+            <span className="text-xs text-muted-foreground">{agentAccessMeans(agentAccess)}</span>
           </span>
-          <Switch
-            checked={agentShared}
-            onCheckedChange={(checked) => void toggleAgentShared(checked)}
-            aria-label="Agents may use this"
+          <AgentAccessControl
+            value={agentAccess}
+            disabled={settingAccess}
+            onChange={(access) => void changeAgentAccess(access)}
           />
-        </label>
+        </div>
       )}
 
       <Separator />

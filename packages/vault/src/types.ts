@@ -51,6 +51,12 @@ export interface VaultTag {
   name: string;
 }
 
+/** How an item opted in to agent access is released: after the owner approves, or without asking. */
+export type AgentLevel = 'ask' | 'allow';
+
+/** What local agents may do with an item. 'never' is where every item starts. */
+export type AgentAccess = 'never' | AgentLevel;
+
 export interface AuditEntry {
   id: string;
   itemId: string | null;

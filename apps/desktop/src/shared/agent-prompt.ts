@@ -16,7 +16,9 @@ export const describeApproval = (
   const name = visible(request.client.name);
   const what = count === 1 ? `“${visible(request.secrets[0].itemTitle)}”` : `${count} secrets`;
   const lines = request.secrets.map(
-    (secret) => `  ${secret.env}  ←  ${visible(secret.itemTitle)} › ${visible(secret.field)}`
+    (secret) =>
+      `  ${secret.env}  ←  ${visible(secret.itemTitle)} › ${visible(secret.field)}` +
+      (secret.allowed ? '  (you already allow this one without asking)' : '')
   );
   return {
     what,
@@ -32,6 +34,22 @@ export const describeApproval = (
       '',
       `The name “${name}” is what the caller says it is: Decryption cannot verify which program is asking.`,
       '“Allow for 1 hour” covers any command from this caller in this folder, until Decryption locks.',
+    ].join('\n'),
+  };
+};
+
+/** The words of the confirmation shown before an item is released without asking from then on. */
+export const describeAllow = (itemTitle: string): { title: string; detail: string; what: string } => {
+  const what = `“${visible(itemTitle)}”`;
+  return {
+    what,
+    title: `Let agents use ${what} without asking?`,
+    detail: [
+      'Any program running as you on this computer will be able to read it whenever Decryption is unlocked and agent access is on. You will not be asked first.',
+      '',
+      'Each use is still listed under Agents › Activity, and you can change this back at any time.',
+      '',
+      'To keep approving each request, cancel and choose “Ask me”.',
     ].join('\n'),
   };
 };

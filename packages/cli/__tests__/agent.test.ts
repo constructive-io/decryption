@@ -86,7 +86,7 @@ afterEach(async () => {
 const sharedToken = async (title = 'GitHub', value = 'ghp_from_vault'): Promise<string> => {
   const item = await vault!.createItem('api_key', title);
   await vault!.setField(item.id, 'token', 'token', value);
-  await vault!.setAgentAccess(item.id, true);
+  await vault!.setAgentAccess(item.id, 'ask');
   return item.id;
 };
 

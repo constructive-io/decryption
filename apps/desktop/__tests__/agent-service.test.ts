@@ -42,12 +42,22 @@ vi.mock('electron', () => ({
 
 /** The parts of a vault the service touches, in memory. */
 const fakeVault = () => {
-  const shared = new Set(['i1']);
+  const levels = new Map<string, 'ask' | 'allow'>([['i1', 'ask']]);
   const log: string[] = [];
+  const items = [
+    { id: 'i1', title: 'GitHub', kind: 'api_key' },
+    { id: 'i2', title: 'CI token', kind: 'api_key' },
+  ];
   const vault = {
     isLocked: false,
-    listItems: async () => [{ id: 'i1', title: 'GitHub', kind: 'api_key' }],
-    agentAccessItemIds: async () => [...shared],
+    listItems: async () => items,
+    agentAccess: async () => [...levels].map(([itemId, level]) => ({ itemId, level })),
+    agentAccessOf: async (itemId: string) => levels.get(itemId) ?? 'never',
+    setAgentAccess: async (itemId: string, access: 'never' | 'ask' | 'allow') => {
+      if (access === 'never') levels.delete(itemId);
+      else levels.set(itemId, access);
+      log.push(`${itemId} set to ${access}`);
+    },
     listFields: async () => [{ name: 'token', concealed: true }],
     revealFieldForAgent: async (_id: string, _field: string, actor: string) => {
       log.push(`reveal by ${actor}`);
@@ -278,5 +288,108 @@ describe('AgentService', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(current.log).toEqual([]);
     expect(current.service.grants()).toEqual([]);
+  });
+});
+
+describe('AgentService, what agents may do with an item', () => {
+  it('lists what agents can reach, with each level', async () => {
+    current = make();
+    expect(await current.service.shared()).toEqual([
+      { item: { id: 'i1', title: 'GitHub', kind: 'api_key' }, level: 'ask' },
+    ]);
+  });
+
+  it('lowers access at once, saves before answering, and drops the hour already allowed', async () => {
+    current = make();
+    await current.service.setEnabled(true);
+    const pending = request();
+    await until(() => dialogs.length === 1);
+    dialogs[0].press(2);
+    await pending;
+    expect(current.service.grants()).toHaveLength(1);
+    current.log.length = 0;
+
+    expect(await current.service.setAccess('i1', 'never')).toBe('never');
+    expect(dialogs).toHaveLength(1);
+    expect(current.log).toEqual(['i1 set to never', 'save']);
+    expect(current.service.grants()).toEqual([]);
+    expect(await request()).toMatchObject({ ok: false, code: 'not_found' });
+  });
+
+  it('lets agents ask for an item without any confirmation', async () => {
+    current = make();
+    expect(await current.service.setAccess('i2', 'ask')).toBe('ask');
+    expect(dialogs).toEqual([]);
+    expect(current.log).toEqual(['i2 set to ask', 'save']);
+  });
+
+  it('raises an item to "allow" only after a native confirmation', async () => {
+    current = make();
+    const raising = current.service.setAccess('i1', 'allow');
+    await until(() => dialogs.length === 1);
+    expect(dialogs[0].options.message).toBe('Let agents use “GitHub” without asking?');
+    expect(dialogs[0].options.buttons).toEqual(['Cancel', 'Allow without asking']);
+    expect(current.log).toEqual([]);
+    dialogs[0].press(1);
+    expect(await raising).toBe('allow');
+    expect(current.log).toEqual(['i1 set to allow', 'save']);
+  });
+
+  it('changes nothing when that confirmation is cancelled', async () => {
+    current = make();
+    const raising = current.service.setAccess('i1', 'allow');
+    await until(() => dialogs.length === 1);
+    dialogs[0].press(0);
+    expect(await raising).toBe('ask');
+    expect(current.log).toEqual([]);
+  });
+
+  it('needs a finger as well where there is Touch ID, and a refused finger changes nothing', async () => {
+    current = make();
+    touchId = true;
+    const refused = current.service.setAccess('i1', 'allow');
+    await until(() => dialogs.length === 1);
+    dialogs[0].press(1);
+    await until(() => touches.length === 1);
+    expect(touches[0].reason).toBe('let agents use “GitHub” without asking');
+    touches[0].touch(false);
+    expect(await refused).toBe('ask');
+    expect(current.log).toEqual([]);
+
+    const confirmed = current.service.setAccess('i1', 'allow');
+    await until(() => dialogs.length === 2);
+    dialogs[1].press(1);
+    await until(() => touches.length === 2);
+    touches[1].touch(true);
+    expect(await confirmed).toBe('allow');
+  });
+
+  it('closes the confirmation when the vault locks, and changes nothing', async () => {
+    current = make();
+    const raising = current.service.setAccess('i1', 'allow');
+    await until(() => dialogs.length === 1);
+    current.vaults.lock();
+    expect(dialogs[0].options.signal.aborted).toBe(true);
+    expect(await raising).toBe('ask');
+    expect(current.log).toEqual([]);
+  });
+
+  it('then hands an "allow" item over with no prompt, and records it first', async () => {
+    current = make();
+    await current.service.setEnabled(true);
+    const raising = current.service.setAccess('i1', 'allow');
+    await until(() => dialogs.length === 1);
+    dialogs[0].press(1);
+    await raising;
+    current.log.length = 0;
+
+    expect(await request()).toEqual({ ok: true, op: 'env', env: { GITHUB_TOKEN: 'ghp_value' } });
+    expect(dialogs).toHaveLength(1);
+    expect(current.log).toEqual(['reveal by Claude Code in /work/app', 'save']);
+  });
+
+  it('refuses an item that is not there', async () => {
+    current = make();
+    await expect(current.service.setAccess('missing', 'allow')).rejects.toThrow('not in your personal vault');
   });
 });

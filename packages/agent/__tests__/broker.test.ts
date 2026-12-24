@@ -15,6 +15,7 @@ interface FakeItem {
   title: string;
   kind: string;
   shared: boolean;
+  level?: 'ask' | 'allow';
   fields: Record<string, { value: string; concealed: boolean }>;
 }
 
@@ -23,7 +24,10 @@ const makeVault = (items: FakeItem[]) => {
   let unlocked = true;
   const vault: BrokerVault = {
     isUnlocked: () => unlocked,
-    sharedItems: async () => items.filter((item) => item.shared),
+    sharedItems: async () =>
+      items
+        .filter((item) => item.shared)
+        .map(({ id, title, kind, level }) => ({ id, title, kind, level: level ?? 'ask' })),
     listFields: async (itemId) =>
       Object.entries(items.find((item) => item.id === itemId)!.fields).map(([name, f]) => ({
         name,
@@ -53,6 +57,14 @@ const items = (): FakeItem[] => [
     },
   },
   { id: 'i3', title: 'Bank', kind: 'login', shared: false, fields: { password: { value: 'nope', concealed: true } } },
+  {
+    id: 'i4',
+    title: 'CI token',
+    kind: 'api_key',
+    shared: true,
+    level: 'allow',
+    fields: { token: { value: 'ci_1', concealed: true } },
+  },
 ];
 
 const request = (secrets: { env: string; item: string; field?: string }[], cwd = '/work/app'): AgentRequest => ({
@@ -346,6 +358,54 @@ describe('AgentBroker, what a prompt can show', () => {
     const { broker, asked } = setup('once');
     const many = Array.from({ length: MAX_PROMPT_SECRETS + 1 }, (_, i) => ({ env: `T${i}`, item: 'GitHub' }));
     expect(await broker.handle(request(many))).toMatchObject({ ok: false, code: 'bad_request' });
+    expect(asked).toEqual([]);
+  });
+});
+
+describe('AgentBroker, items released without asking', () => {
+  it('hands over an "allow" item with no prompt, and still records who took it', async () => {
+    const { broker, asked, reveals } = setup('deny');
+    const response = await broker.handle(request([{ env: 'CI', item: 'CI token' }]));
+    expect(response).toEqual({ ok: true, op: 'env', env: { CI: 'ci_1' } });
+    expect(asked).toEqual([]);
+    expect(reveals).toEqual([{ itemId: 'i4', field: 'token', actor: 'Claude Code in /work/app' }]);
+    expect(broker.grants.list()).toEqual([]);
+  });
+
+  it('asks once for a mixed request, showing all of it, and remembers only what needed asking', async () => {
+    const { broker, asked } = setup('grant');
+    const response = await broker.handle(request([{ env: 'CI', item: 'CI token' }, { env: 'T', item: 'GitHub' }]));
+    expect(response).toMatchObject({ ok: true, env: { CI: 'ci_1', T: 'ghp_1' } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0].secrets).toEqual([
+      { env: 'CI', itemId: 'i4', itemTitle: 'CI token', field: 'token', allowed: true },
+      { env: 'T', itemId: 'i1', itemTitle: 'GitHub', field: 'token' },
+    ]);
+    expect(broker.grants.list().map((grant) => grant.itemId)).toEqual(['i1']);
+  });
+
+  it('hands over nothing, the "allow" item included, when a mixed request is declined', async () => {
+    const { broker, reveals } = setup('deny');
+    const response = await broker.handle(request([{ env: 'CI', item: 'CI token' }, { env: 'T', item: 'GitHub' }]));
+    expect(response).toMatchObject({ ok: false, code: 'denied' });
+    expect(reveals).toEqual([]);
+  });
+
+  it('still refuses an "allow" item while the vault is locked', async () => {
+    const { broker, lock, reveals } = setup('once');
+    lock();
+    expect(await broker.handle(request([{ env: 'CI', item: 'CI token' }]))).toMatchObject({
+      ok: false,
+      code: 'locked',
+    });
+    expect(reveals).toEqual([]);
+  });
+
+  it('puts no limit of the prompt on a request that needs no prompt', async () => {
+    const { broker, asked } = setup('deny');
+    const command = ['node', '-e', 'x'.repeat(MAX_PROMPT_COMMAND * 2)];
+    const response = await broker.handle({ ...request([{ env: 'CI', item: 'CI token' }]), command } as AgentRequest);
+    expect(response).toMatchObject({ ok: true });
     expect(asked).toEqual([]);
   });
 });

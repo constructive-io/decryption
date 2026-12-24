@@ -168,6 +168,18 @@ export interface AgentStatus {
   unlocked: boolean;
 }
 
+/** How an item opted in to agent access is released: after you approve, or without asking. */
+export type AgentLevel = 'ask' | 'allow';
+
+/** What local agents may do with an item. 'never' is where every item starts. */
+export type AgentAccess = 'never' | AgentLevel;
+
+/** An item agents can reach, and how. */
+export interface AgentSharedItem {
+  item: VaultItem;
+  level: AgentLevel;
+}
+
 /** An agent-related audit entry, with the item's title where it still exists. */
 export interface AgentActivity extends AuditEntry {
   itemTitle: string | null;
@@ -306,11 +318,15 @@ export interface DcryptApi {
   agents: {
     status(): Promise<AgentStatus>;
     setEnabled(enabled: boolean): Promise<AgentStatus>;
-    /** Items agents may ask for. They are items of the personal vault, the only one lent from. */
-    shared(): Promise<VaultItem[]>;
+    /** Items agents can reach. They are items of the personal vault, the only one lent from. */
+    shared(): Promise<AgentSharedItem[]>;
     /** Null when the vault showing is not the personal one: its items cannot be lent. */
-    isShared(itemId: string): Promise<boolean | null>;
-    setShared(itemId: string, shared: boolean): Promise<void>;
+    access(itemId: string): Promise<AgentAccess | null>;
+    /**
+     * Resolves to the access now in force. Raising an item to "allow" is
+     * confirmed in a native dialog first, and stays as it was if that is declined.
+     */
+    setAccess(itemId: string, access: AgentAccess): Promise<AgentAccess>;
     /** Live "allow for 1 hour" grants. */
     grants(): Promise<Grant[]>;
     revoke(grantId: string): Promise<void>;
@@ -434,8 +450,8 @@ export const CHANNELS = {
   agentsStatus: 'agents:status',
   agentsSetEnabled: 'agents:set-enabled',
   agentsShared: 'agents:shared',
-  agentsIsShared: 'agents:is-shared',
-  agentsSetShared: 'agents:set-shared',
+  agentsAccess: 'agents:access',
+  agentsSetAccess: 'agents:set-access',
   agentsGrants: 'agents:grants',
   agentsRevoke: 'agents:revoke',
   agentsRevokeAll: 'agents:revoke-all',

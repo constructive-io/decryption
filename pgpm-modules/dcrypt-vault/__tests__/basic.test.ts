@@ -309,6 +309,33 @@ describe('agent access', () => {
     ).rejects.toThrow(/not shared with agents/);
   });
 
+  it('starts an opted-in item at "ask", and knows no level but "ask" and "allow"', async () => {
+    const id = await createItem('api_key', 'GitHub');
+    await pg.query('INSERT INTO dcrypt_vault.agent_access (item_id) VALUES ($1)', [id]);
+    const level = await pg.query<{ level: string }>(
+      'SELECT level FROM dcrypt_vault.agent_access WHERE item_id = $1',
+      [id]
+    );
+    expect(level.rows).toEqual([{ level: 'ask' }]);
+    await expect(
+      pg.query("UPDATE dcrypt_vault.agent_access SET level = 'always' WHERE item_id = $1", [id])
+    ).rejects.toThrow(/check constraint/);
+  });
+
+  it('records a reveal nobody was asked about differently from one that was approved', async () => {
+    const id = await createItem('api_key', 'GitHub');
+    await setSecret(id);
+    await pg.query("INSERT INTO dcrypt_vault.agent_access (item_id, level) VALUES ($1, 'allow')", [id]);
+    await pg.query("SELECT dcrypt_vault.agent_reveal_field($1, 'token', $2, 'Codex')", [id, KEY]);
+    await pg.query("UPDATE dcrypt_vault.agent_access SET level = 'ask' WHERE item_id = $1", [id]);
+    await pg.query("SELECT dcrypt_vault.agent_reveal_field($1, 'token', $2, 'Codex')", [id, KEY]);
+    const audit = await pg.query<{ action: string }>(
+      'SELECT action FROM dcrypt_vault.audit_log WHERE item_id = $1 AND actor IS NOT NULL ORDER BY id',
+      [id]
+    );
+    expect(audit.rows.map((row) => row.action)).toEqual(['agent_reveal_allowed', 'agent_reveal']);
+  });
+
   it('refuses an anonymous caller', async () => {
     const id = await createItem('api_key', 'GitHub');
     await setSecret(id);

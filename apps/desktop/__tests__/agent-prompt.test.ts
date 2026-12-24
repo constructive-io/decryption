@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { describeApproval } from '../src/shared/agent-prompt';
+import { describeAllow, describeApproval } from '../src/shared/agent-prompt';
 
 const request = {
   client: { name: 'Claude Code', cwd: '/Users/me/code/app' },
@@ -67,5 +67,31 @@ describe('describeApproval', () => {
   it('shows text that would be drawn backwards as its escape', () => {
     const { detail } = describeApproval({ ...request, command: ['open', '\u202egnp.exe'] });
     expect(detail).toContain("Command: open $'\\u202egnp.exe'");
+  });
+
+  it('marks what the command would get anyway, so the list is all of what it receives', () => {
+    const mixed = {
+      ...request,
+      secrets: [
+        { env: 'CI', itemId: 'i4', itemTitle: 'CI token', field: 'token', allowed: true },
+        ...request.secrets,
+      ],
+    };
+    const { detail } = describeApproval(mixed);
+    expect(detail).toContain('CI  ←  CI token › token  (you already allow this one without asking)');
+    expect(detail).toMatch(/GITHUB_TOKEN {2}← {2}GitHub › token\n/);
+  });
+});
+
+describe('describeAllow', () => {
+  it('says what "allow" hands over, and to whom', () => {
+    const text = describeAllow('GitHub');
+    expect(text.title).toBe('Let agents use “GitHub” without asking?');
+    expect(text.detail).toContain('Any program running as you on this computer');
+    expect(text.detail).toContain('You will not be asked first');
+  });
+
+  it('draws an item title on one line', () => {
+    expect(describeAllow('Git\nHub').title).toBe('Let agents use “Git\\nHub” without asking?');
   });
 });

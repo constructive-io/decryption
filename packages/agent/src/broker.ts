@@ -12,10 +12,14 @@ export interface BrokerVault {
   reveal(itemId: string, field: string, actor: string): Promise<string>;
 }
 
+/** How an item is released: 'ask' after the person approves, 'allow' without asking. */
+export type AccessLevel = 'ask' | 'allow';
+
 export interface BrokerItem {
   id: string;
   title: string;
   kind: string;
+  level: AccessLevel;
 }
 
 export interface ApprovalSecret {
@@ -23,6 +27,8 @@ export interface ApprovalSecret {
   itemId: string;
   itemTitle: string;
   field: string;
+  /** True when the item is released without asking; it is listed so the person sees all a command gets. */
+  allowed?: boolean;
 }
 
 export interface ApprovalRequest {
@@ -71,9 +77,10 @@ export const actorLabel = (client: ClientInfo): string => `${client.name} in ${c
 
 /**
  * Decides what an agent request gets. Items are looked up among shared items
- * only, so a caller cannot even learn whether an unshared item exists; values
- * are released only after the person approves or a live grant covers every
- * requested secret; and prompts are shown one at a time.
+ * only, so a caller cannot even learn whether an unshared item exists. A
+ * value is released when its item is at the 'allow' level, when a live grant
+ * covers it, or after the person approves; a request is answered whole or not
+ * at all; and prompts are shown one at a time.
  */
 export class AgentBroker {
   readonly grants: GrantStore;
@@ -133,7 +140,13 @@ export class AgentBroker {
     for (const secret of request.secrets) {
       const item = pickItem(shared, secret.item);
       const field = await pickField(vault, item, secret.field);
-      resolved.push({ env: secret.env, itemId: item.id, itemTitle: item.title, field });
+      resolved.push({
+        env: secret.env,
+        itemId: item.id,
+        itemTitle: item.title,
+        field,
+        ...(item.level === 'allow' ? { allowed: true } : {}),
+      });
     }
 
     const scope = (secret: ApprovalSecret) => ({
@@ -144,7 +157,8 @@ export class AgentBroker {
       field: secret.field,
     });
 
-    if (!resolved.every((secret) => this.grants.covers(scope(secret)))) {
+    const settled = (secret: ApprovalSecret): boolean => secret.allowed === true || this.grants.covers(scope(secret));
+    if (!resolved.every(settled)) {
       // a person can only agree to what they can read in full
       const shown = displayCommand(request.command).length;
       if (shown > MAX_PROMPT_COMMAND) {
@@ -182,7 +196,9 @@ export class AgentBroker {
       if (callerGone?.aborted) throw new BrokerError('denied', 'the caller went away before the request was answered');
       if (decision === 'deny') throw new BrokerError('denied', 'the request was declined in the dcrypt app');
       if (decision === 'grant') {
-        for (const secret of resolved) this.grants.add(scope(secret), this.grantMs);
+        for (const secret of resolved) {
+          if (!secret.allowed) this.grants.add(scope(secret), this.grantMs);
+        }
       }
     }
 
@@ -261,8 +277,8 @@ const pickField = async (vault: BrokerVault, item: BrokerItem, name?: string): P
  */
 export interface VaultLike {
   readonly isLocked: boolean;
-  listItems(): Promise<BrokerItem[]>;
-  agentAccessItemIds(): Promise<string[]>;
+  listItems(): Promise<{ id: string; title: string; kind: string }[]>;
+  agentAccess(): Promise<{ itemId: string; level: AccessLevel }[]>;
   listFields(itemId: string): Promise<{ name: string; concealed: boolean }[]>;
   revealFieldForAgent(itemId: string, name: string, actor: string): Promise<string>;
 }
@@ -284,8 +300,13 @@ export const brokerVault = (current: () => VaultLike | null): BrokerVault => {
     },
     sharedItems: async () => {
       const vault = open();
-      const shared = new Set(await vault.agentAccessItemIds());
-      return (await vault.listItems()).filter((item) => shared.has(item.id));
+      const levels = new Map((await vault.agentAccess()).map((entry) => [entry.itemId, entry.level]));
+      const shared: BrokerItem[] = [];
+      for (const item of await vault.listItems()) {
+        const level = levels.get(item.id);
+        if (level) shared.push({ id: item.id, title: item.title, kind: item.kind, level });
+      }
+      return shared;
     },
     listFields: (itemId) => open().listFields(itemId),
     reveal: (itemId, field, actor) => open().revealFieldForAgent(itemId, field, actor),
