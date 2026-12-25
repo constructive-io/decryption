@@ -4,7 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { dispatch, EXIT, options, readStoredIdentity } from '../src';
-import { vaultStore } from '../src/utils/vaults';
+import { secretsFrom, vaultStore } from '../src/utils/vaults';
 
 /** The weakest Argon2id costs the core accepts — the tests assert behaviour, not work factor. */
 const FAST_KDF = 't=1,m=8192,p=1';
@@ -36,6 +36,26 @@ const json = <T>(): T => JSON.parse(stdout()) as T;
 const computer = (): string => mkdtempSync(join(tmpdir(), 'dcrypt-home-'));
 const at = (home: string): void => {
   process.env.APPSTASH_BASE_DIR = home;
+};
+
+/**
+ * Takes out of a vault what this release records inside it about its lock. For tests only:
+ * nothing in the packages themselves can make a vault forget.
+ */
+const forgetLockFormat = async (name: string): Promise<void> => {
+  const argv = parseArgv(['node', 'dcrypt', '--passphrase-file', pass, '--kdf', FAST_KDF], options.minimistOpts);
+  const prompter = new Inquirerer({ noTty: true, useDefaults: true });
+  try {
+    const store = vaultStore();
+    const { secret, kdf } = await store.unlock(name, secretsFrom(argv, prompter));
+    const vault = await store.openUnlocked(name, { secret, kdf });
+    const database = Reflect.get(vault, 'database') as { query(sql: string): Promise<unknown> };
+    await database.query(`DELETE FROM dcrypt_vault.meta WHERE key = 'lock_format'`);
+    (Reflect.get(vault, 'markDirty') as (items?: boolean) => void).call(vault, false);
+    await vault.lock();
+  } finally {
+    prompter.close();
+  }
 };
 
 const file = (name: string, contents = ''): string => {
@@ -126,10 +146,20 @@ describe('dcrypt vault, more than one', () => {
     expect(await run(`vault share add ${teammateKey} --label teammate --vault work`)).toBe(0);
     expect(await run(`vault share add ${contractorKey} --label contractor --vault work`)).toBe(0);
 
-    // the lock as the release before this one saved it: the same slots, no tag
+    // Marked as the older version by hand, the lock is refused: the vault remembers inside
+    // itself that its lock carries a tag.
     const lockFile = vaultStore().lockFile('work');
     const { mac, ...lock } = JSON.parse(readFileSync(lockFile, 'utf8'));
     expect(mac).toMatch(/^[0-9a-f]{64}$/);
+    const tagged = readFileSync(lockFile, 'utf8');
+    writeFileSync(lockFile, JSON.stringify({ ...lock, version: 1 }, null, 2) + '\n');
+    expect(await run('vault item list --vault work')).toBe(EXIT.corrupt);
+    expect(await run('vault share rm contractor --vault work --confirm-recipients')).toBe(EXIT.corrupt);
+
+    // The vault as the release before this one left it: the same slots, no tag, and nothing
+    // remembered inside the vault about its lock.
+    writeFileSync(lockFile, tagged);
+    await forgetLockFormat('work');
     writeFileSync(lockFile, JSON.stringify({ ...lock, version: 1 }, null, 2) + '\n');
     const before = readFileSync(lockFile, 'utf8');
 
