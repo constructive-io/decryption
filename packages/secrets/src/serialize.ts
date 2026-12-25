@@ -1,4 +1,10 @@
-import { normalize, Vault, VAULT_VERSION, VaultError } from './vault';
+import {
+  normalize,
+  UNAUTHENTICATED_VAULT_VERSION,
+  Vault,
+  VAULT_VERSION,
+  VaultError,
+} from './vault';
 
 /**
  * Serializes a vault as deterministic, git-friendly JSON: sorted keys, one secret per line, and a
@@ -18,10 +24,18 @@ export const parseVault = (text: string): Vault => {
   if (!isRecord(parsed)) throw new VaultError('vault file must be a JSON object');
 
   const version = parsed.dcrypt;
-  if (version !== VAULT_VERSION) {
+  if (version !== VAULT_VERSION && version !== UNAUTHENTICATED_VAULT_VERSION) {
     throw new VaultError(
-      `unsupported vault version ${String(version)}; this build understands ${VAULT_VERSION}`
+      `unsupported vault version ${String(version)}; this build understands ${UNAUTHENTICATED_VAULT_VERSION} and ${VAULT_VERSION}`
     );
+  }
+  // The tag belongs to the newer version and to nothing else: a file cannot carry half of it.
+  if (version === VAULT_VERSION) {
+    if (typeof parsed.mac !== 'string' || !/^[0-9a-f]{64}$/.test(parsed.mac)) {
+      throw new VaultError('vault is missing the tag that authenticates its recipients');
+    }
+  } else if (parsed.mac !== undefined) {
+    throw new VaultError('a version 1 vault does not carry a recipient tag');
   }
   if (typeof parsed.name !== 'string') throw new VaultError('vault is missing a name');
   if (!Array.isArray(parsed.recipients) || parsed.recipients.length === 0) {

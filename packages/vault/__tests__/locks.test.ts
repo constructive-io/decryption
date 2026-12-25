@@ -27,7 +27,7 @@ describe('vault locks', () => {
       await passphraseSlot(key, 'correct horse', FAST),
       recipientSlot(key, recipientToString(alice.publicKey), 'alice'),
       recipientSlot(key, recipientToString(bob.publicKey)),
-    ]);
+    ], key);
     const stored = parseLock(JSON.stringify(lock));
     await expect(unlockWithPassphrase(stored, 'correct horse')).resolves.toBe(key);
     expect(unlockWithIdentity(stored, alice)).toBe(key);
@@ -39,7 +39,7 @@ describe('vault locks', () => {
     const lock = createLock('work', [
       await passphraseSlot(key, 'correct horse', FAST),
       recipientSlot(key, recipientToString(alice.publicKey)),
-    ]);
+    ], key);
     await expect(unlockWithPassphrase(lock, 'wrong horse')).rejects.toThrow();
     expect(() => unlockWithIdentity(lock, bob)).toThrow(/not a recipient/);
     expect(isRecipient(lock, alice.publicKey)).toBe(true);
@@ -51,7 +51,7 @@ describe('vault locks', () => {
       recipientSlot(key, recipientToString(alice.publicKey), 'alice'),
       recipientSlot(key, recipientToString(bob.publicKey), 'bob'),
       vaultRefSlot('personal', 'item-1'),
-    ]);
+    ], key);
     const bobSlot = findRecipient(shared, 'bob');
     const next = generateVaultKey();
     const rotated = await rewrapLock({ ...shared, slots: shared.slots.filter((slot) => slot !== bobSlot) }, next);
@@ -61,7 +61,7 @@ describe('vault locks', () => {
   });
 
   it('needs the passphrase to seal a passphrase slot again', async () => {
-    const lock = createLock('work', [await passphraseSlot(key, 'correct horse', FAST)]);
+    const lock = createLock('work', [await passphraseSlot(key, 'correct horse', FAST)], key);
     const next = generateVaultKey();
     await expect(rewrapLock(lock, next)).rejects.toThrow(/passphrase/);
     const rotated = await rewrapLock(lock, next, { passphrase: 'correct horse', kdf: FAST });
@@ -70,10 +70,10 @@ describe('vault locks', () => {
 
   it('keeps one slot per holder', () => {
     const recipient = recipientToString(alice.publicKey);
-    const lock = withSlot(createLock('work', [recipientSlot(key, recipient, 'old')]), recipientSlot(key, recipient, 'new'));
+    const lock = withSlot(createLock('work', [recipientSlot(key, recipient, 'old')], key), recipientSlot(key, recipient, 'new'));
     expect(lock.slots).toHaveLength(1);
     expect(findRecipient(lock, 'new')).toBeDefined();
-    expect(() => createLock('empty', [])).toThrow(/at least one/);
+    expect(() => createLock('empty', [], key)).toThrow(/at least one/);
     expect(() => parseLock('{"version":2}')).toThrow(/not a dcrypt vault lock/);
   });
 });

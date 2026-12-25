@@ -381,6 +381,8 @@ const VaultCard = ({
   const [recovering, setRecovering] = useState(false);
   const personal = vault.name === 'personal';
   const people = vault.sharedWith.filter((person) => person.label !== BREAK_GLASS);
+  // every key the vault opens with, as this screen has it: taking one away gives the rest a new key
+  const shownKeys = vault.sharedWith.map((person) => person.recipient);
 
   return (
     <Card>
@@ -453,7 +455,7 @@ const VaultCard = ({
                     disabled={busy}
                     onClick={() =>
                       void act(
-                        (typed) => dcrypt.vaults.unshare(vault.name, person.recipient, typed),
+                        (typed) => dcrypt.vaults.unshare(vault.name, person.recipient, typed, shownKeys),
                         'Removed. The vault was encrypted again under a new key; send the others a fresh export.'
                       )
                     }
@@ -502,7 +504,7 @@ const VaultCard = ({
                   onClick={() =>
                     void act(async (typed) => {
                       if (vault.recovery)
-                        await dcrypt.vaults.unshare(vault.name, BREAK_GLASS, typed);
+                        await dcrypt.vaults.unshare(vault.name, BREAK_GLASS, typed, shownKeys);
                       onShares(await dcrypt.vaults.recoverySetup(vault.name, 5, 3, typed), 3);
                     })
                   }

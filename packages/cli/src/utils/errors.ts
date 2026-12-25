@@ -5,6 +5,7 @@ import {
   WrongPassphraseError,
 } from '@decryption/core';
 import { NotRecipientError } from '@decryption/keys';
+import { RecipientsTamperedError } from '@decryption/secrets';
 
 /**
  * Exit codes, so scripts can tell failure modes apart without parsing messages.
@@ -39,7 +40,11 @@ export class CliError extends Error {
 export const exitCodeFor = (error: unknown): number => {
   if (error instanceof CliError) return error.code;
   if (error instanceof WrongPassphraseError) return EXIT.auth;
-  if (error instanceof CorruptEnvelopeError || error instanceof UnsupportedEnvelopeError) {
+  if (
+    error instanceof CorruptEnvelopeError ||
+    error instanceof UnsupportedEnvelopeError ||
+    error instanceof RecipientsTamperedError
+  ) {
     return EXIT.corrupt;
   }
   if (error instanceof NotRecipientError) return EXIT.permission;

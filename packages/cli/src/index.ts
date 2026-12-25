@@ -48,7 +48,7 @@ export const options: Partial<CLIOptions> = {
     ],
     // declared so that a flag never takes the positional after it as its value:
     // `dcrypt encrypt --binary "some text"`, `dcrypt decrypt-workspace --force finance`
-    boolean: ['binary', 'force', 'json', 'staged', 'all', 'ask', 'replace', 'mask'],
+    boolean: ['binary', 'force', 'json', 'staged', 'all', 'ask', 'replace', 'mask', 'confirm-recipients'],
   },
 };
 

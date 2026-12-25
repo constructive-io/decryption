@@ -76,10 +76,11 @@ the underlying credentials too — anything a departing teammate already read is
 
 ```json
 {
-  "dcrypt": 1,
+  "dcrypt": 2,
   "name": "production",
-  "recipients": [{ "label": "dan", "recipient": "dcrypt1…" }],
+  "recipients": [{ "label": "owner", "recipient": "dcrypt1…" }],
   "keys": [{ "recipient": "9f2c…", "ephemeral": "…", "wrapped": "…" }],
+  "mac": "…hex…",
   "values": {
     "DATABASE_URL": "…base64…",
     "STRIPE_KEY": "…base64…"
@@ -89,12 +90,37 @@ the underlying credentials too — anything a departing teammate already read is
 
 - One **file key** encrypts all values; `keys` holds one X25519 stanza per recipient
   ([`@decryption/keys`](../keys)).
+- `mac` is a tag over the name, the recipients (with their labels) and the wrapped keys, made with
+  the file key: HMAC-SHA256 under `HKDF-SHA256(file key, info = "dcrypt-secrets-recipients-v2")`.
+  It is checked every time the file is opened. Someone who can edit the file but holds no key
+  cannot add, remove or relabel a recipient without the file refusing to open, so a rekey never
+  hands the new file key to a recipient who was added by hand.
 - Each value is XChaCha20-Poly1305 with the secret's own name as associated data, so a ciphertext
   copied to a different key fails to decrypt instead of silently succeeding.
 - Recipients, stanzas and secret names are sorted, and the file ends with a newline — serializing
   the same logical vault twice gives identical bytes, which keeps diffs minimal.
 - Secret **names are not encrypted**. That is deliberate: it is what makes reviews useful. Do not
   put sensitive information in a key name.
+
+### Files from before version 2
+
+A `"dcrypt": 1` file has no `mac`. It still opens, and its values can still be set and removed;
+it stays a version 1 file while that is all that happens to it. A rekey is different: the new
+file key goes to whoever the file lists, and nothing in a version 1 file says that list is the
+one its members wrote. So `addRecipient`, `removeRecipient` and `rotateFileKey` refuse a version 1
+file with `UnconfirmedRecipientsError` (it carries the list) until the caller says which
+recipients it expects:
+
+```typescript
+vault = rotateFileKey(vault, me, {
+  confirmedRecipients: ['dcrypt1…', 'dcrypt1…'], // from a copy you trust, or checked by a person
+});
+```
+
+The rekey goes ahead only if the file lists exactly those, and the result is a version 2 file.
+From the command line: check `dcrypt secrets recipients`, then repeat the command with
+`--confirm-recipients`. Releases older than this one cannot read a version 2 file, so everyone
+who shares the file needs to update before it is rekeyed.
 
 ## Break-glass recovery
 
