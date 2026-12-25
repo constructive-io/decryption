@@ -125,14 +125,37 @@ const assertStanzas = (stanzas: FileStanza[], Failure: new (message: string) => 
   }
 };
 
-const headerMac = (fileKey: Uint8Array, authenticated: Uint8Array): Uint8Array => {
-  const macKey = hkdf(sha256, fileKey, undefined, HEADER_INFO, 32);
+/**
+ * A tag over `data` that only a holder of `key` can make: HMAC-SHA256 under
+ * `HKDF-SHA256(key, info = context)`. The file header is authenticated this way. Other formats
+ * that list who may open something reuse it with a context of their own, so a tag made for one
+ * purpose never stands in for another.
+ */
+export const authenticationTag = (
+  key: Uint8Array,
+  context: Uint8Array | string,
+  data: Uint8Array
+): Uint8Array => {
+  const info = typeof context === 'string' ? utf8ToBytes(context) : context;
+  if (info.length === 0) throw new InvalidParametersError('an authentication tag needs a context');
+  const macKey = hkdf(sha256, key, undefined, info, 32);
   try {
-    return hmac(sha256, macKey, authenticated);
+    return hmac(sha256, macKey, data);
   } finally {
     macKey.fill(0);
   }
 };
+
+/** Checks a tag made by {@link authenticationTag}, in constant time. */
+export const verifyAuthenticationTag = (
+  key: Uint8Array,
+  context: Uint8Array | string,
+  data: Uint8Array,
+  tag: Uint8Array
+): boolean => equalBytes(authenticationTag(key, context, data), tag);
+
+const headerMac = (fileKey: Uint8Array, authenticated: Uint8Array): Uint8Array =>
+  authenticationTag(fileKey, HEADER_INFO, authenticated);
 
 /** Draws a fresh random file key. Never reuse one: it is the root of a single file's keys. */
 export const generateFileKey = (): Uint8Array => randomBytes(FILE_KEY_LENGTH);

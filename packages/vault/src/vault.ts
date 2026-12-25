@@ -38,6 +38,7 @@ import {
   SealedItemError,
   SealedItemPayload,
   sealItem,
+  unsealItem,
   verifyEnvelopeSignature,
   writerKeyId,
 } from './sealed';
@@ -84,6 +85,12 @@ const VALID_UNSIGNED_POLICIES: ReadonlySet<string> = new Set<UnsignedDropPolicy>
   'approve',
   'reject',
 ]);
+/**
+ * What happens to a drop nobody signed in a vault that never chose: it waits to be approved.
+ * Anyone who has the vault's public target can seal a drop, so nothing unsigned becomes an item
+ * until the owner has looked at it.
+ */
+export const DEFAULT_UNSIGNED_POLICY: UnsignedDropPolicy = 'approve';
 
 const INFERRED_FIELD_PURPOSE: Record<string, FieldPurpose> = {
   username: 'username',
@@ -1013,7 +1020,7 @@ export class Vault {
       [UNSIGNED_POLICY_META]
     );
     const raw = result.rows[0]?.value;
-    return raw && VALID_UNSIGNED_POLICIES.has(raw) ? (raw as UnsignedDropPolicy) : 'inbox';
+    return raw && VALID_UNSIGNED_POLICIES.has(raw) ? (raw as UnsignedDropPolicy) : DEFAULT_UNSIGNED_POLICY;
   }
 
   async setUnsignedDropPolicy(policy: UnsignedDropPolicy): Promise<void> {
@@ -1145,7 +1152,8 @@ export class Vault {
    * Verifies and unseals a sealed item envelope:
    * - Checks `vault_id` binding, anti-replay `seen_nonces`, AEAD integrity, and optional Ed25519 writer signature.
    * - Trusted writers auto-absorb silently (append-only, never overwriting existing items).
-   * - Unsigned drops follow `unsigned_drop_policy` (`inbox` adds an `Inbox` tag, `approve` queues in `sealed_items`, `reject` rejects).
+   * - Unsigned drops follow `unsigned_drop_policy` (`approve`, the default, queues in `sealed_items`; `inbox` adds an `Inbox` tag; `reject` rejects).
+   * - A signature cannot be taken off a drop, or swapped for another writer's: the sender is part of what was sealed, so the drop no longer opens.
    * - Unknown/revoked/invalid writer signatures are always rejected.
    */
   async absorbSealedItem(envelopeInput: SealedItemEnvelope): Promise<AbsorbResult> {
@@ -1167,6 +1175,7 @@ export class Vault {
 
     let trusted = false;
     let writerLabel: string | null = null;
+    let trustedWriterKey: string | null = null;
     const hasSenderKey = envelope.sender_key_id !== undefined && envelope.sender_key_id !== '';
     const hasSenderSig = envelope.sender_sig !== undefined && envelope.sender_sig !== '';
 
@@ -1196,14 +1205,28 @@ export class Vault {
       }
       trusted = true;
       writerLabel = writer.label;
+      trustedWriterKey = writer.public_key;
     }
 
     const identity = await this.revealSealIdentity();
     let payload: SealedItemPayload;
+    let namedInside: Uint8Array | null;
     try {
-      payload = openSealedItem(envelope, identity, myVaultId);
+      ({ payload, writerPublicKey: namedInside } = unsealItem(envelope, identity, myVaultId));
     } finally {
       identity.privateKey.fill(0);
+    }
+    // The key id on the envelope is short. What was sealed names the writer's whole key, and it
+    // has to be the trusted writer whose signature was just checked.
+    if (
+      trusted &&
+      namedInside !== null &&
+      formatWriterPublicKey(namedInside) !== formatWriterPublicKey(parseWriterPublicKey(trustedWriterKey!))
+    ) {
+      throw new SealedItemError(
+        `sealed item was not sealed by writer "${writerLabel}" (${envelope.sender_key_id})`,
+        'invalid_signature'
+      );
     }
 
     if (!trusted) {

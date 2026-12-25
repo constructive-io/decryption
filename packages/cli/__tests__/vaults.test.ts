@@ -1,9 +1,10 @@
-import { mkdtempSync, writeFileSync } from 'fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs';
 import { Inquirerer, parseArgv } from 'inquirerer';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
 import { dispatch, EXIT, options, readStoredIdentity } from '../src';
+import { vaultStore } from '../src/utils/vaults';
 
 /** The weakest Argon2id costs the core accepts — the tests assert behaviour, not work factor. */
 const FAST_KDF = 't=1,m=8192,p=1';
@@ -106,6 +107,50 @@ describe('dcrypt vault, more than one', () => {
     expect(await run(`vault recovery use --vault company --in ${custody}`)).toBe(0);
     expect(await run('vault item get db --vault company --reveal --json')).toBe(0);
     expect(json<{ fields: Record<string, string> }>().fields.password).toBe('postgres://prod');
+  });
+
+  it('takes a key away from a vault saved by an older version only once its keys are confirmed', async () => {
+    const teammate = computer();
+    at(teammate);
+    await run('keys generate');
+    const teammateKey = readStoredIdentity().recipient;
+
+    at(computer());
+    await run('keys generate');
+    const contractorKey = readStoredIdentity().recipient;
+
+    const mine = computer();
+    at(mine);
+    await run('keys generate');
+    expect(await run('vault create work --unlock key')).toBe(0);
+    expect(await run(`vault share add ${teammateKey} --label teammate --vault work`)).toBe(0);
+    expect(await run(`vault share add ${contractorKey} --label contractor --vault work`)).toBe(0);
+
+    // the lock as the release before this one saved it: the same slots, no tag
+    const lockFile = vaultStore().lockFile('work');
+    const { mac, ...lock } = JSON.parse(readFileSync(lockFile, 'utf8'));
+    expect(mac).toMatch(/^[0-9a-f]{64}$/);
+    writeFileSync(lockFile, JSON.stringify({ ...lock, version: 1 }, null, 2) + '\n');
+    const before = readFileSync(lockFile, 'utf8');
+
+    expect(await run('vault item list --vault work')).toBe(0);
+    const errors: string[] = [];
+    (process.stderr.write as jest.Mock).mockImplementation((chunk) => {
+      errors.push(String(chunk));
+      return true;
+    });
+    // the teammate would be given the new vault key on nothing but the lock file's word
+    expect(await run('vault share rm contractor --vault work')).toBe(EXIT.usage);
+    expect(errors.join('')).toMatch(/older version[\s\S]*teammate\s+dcrypt1[\s\S]*--confirm-recipients/);
+    expect(readFileSync(lockFile, 'utf8')).toBe(before);
+
+    expect(await run('vault share rm contractor --vault work --confirm-recipients')).toBe(0);
+    const saved = JSON.parse(readFileSync(lockFile, 'utf8'));
+    expect(saved.version).toBe(2);
+    expect(saved.mac).toMatch(/^[0-9a-f]{64}$/);
+    expect(saved.slots).toHaveLength(2);
+    // from here on nothing has to be confirmed
+    expect(await run('vault share rm teammate --vault work')).toBe(0);
   });
 
   it('keeps vaults that open with a passphrase, with the personal vault, and from a plain backup', async () => {

@@ -6,23 +6,31 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { dirname, join } from 'path';
 
 import {
+  assertRecipientsConfirmed,
   createLock,
   findRecipient,
   generateVaultKey,
   isRecipient,
+  lockAuthenticated,
+  LockTamperedError,
   parseLock,
   passphraseSlot,
   recipientSlot,
   rewrapLock,
+  sealLock,
   slotsOf,
   SlotType,
+  UNAUTHENTICATED_LOCK_VERSION,
+  unconfirmedRecipients,
   unlockWithIdentity,
   unlockWithPassphrase,
   VAULT_KEY_FIELD,
   VAULT_KEY_KDF,
   VaultLock,
+  VaultLockError,
   vaultRefSlot,
   VaultSlot,
+  verifyLock,
   withSlot,
 } from './locks';
 import {
@@ -41,7 +49,14 @@ export const BREAK_GLASS = 'break-glass';
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-export type VaultStoreErrorCode = 'usage' | 'auth' | 'not_found' | 'permission' | 'corrupt';
+export type VaultStoreErrorCode =
+  | 'usage'
+  | 'auth'
+  | 'not_found'
+  | 'permission'
+  | 'corrupt'
+  /** The keys a vault is shared with have to be confirmed by the caller before this can be done. */
+  | 'unconfirmed';
 
 export class VaultStoreError extends Error {
   readonly code: VaultStoreErrorCode;
@@ -65,6 +80,13 @@ export interface VaultSecrets {
   prefer?: SlotType;
   /** Cost of a passphrase slot or a master password written with these secrets. */
   kdf?: KdfProfile | KdfParams;
+  /**
+   * The `dcrypt1…` keys the caller expects the vault to be shared with now, from a copy it trusts
+   * or after a person has checked them. A vault whose lock was written before its slots were
+   * authenticated is not given a new key without this; when given for any vault, a change to who
+   * can open it is refused unless its lock lists exactly these.
+   */
+  confirmedRecipients?: string[];
 }
 
 /** What opening a vault took, kept so its lock can be sealed again. */
@@ -296,6 +318,9 @@ export class VaultStore {
   }
 
   private writeLock(lock: VaultLock): void {
+    if (lockAuthenticated(lock) && lock.mac === undefined) {
+      throw new VaultStoreError(`refusing to save the lock of vault "${lock.name}" without its tag`, 'corrupt');
+    }
     mkdirSync(this.vaultsDir, { recursive: true });
     writeFileSync(this.lockFile(lock.name), JSON.stringify(lock, null, 2) + '\n', { mode: 0o600 });
   }
@@ -374,8 +399,20 @@ export class VaultStore {
     }
   }
 
-  /** Resolves whatever opens the vault `name`. */
+  /**
+   * Resolves whatever opens the vault `name`. A lock that carries a tag is checked against it with
+   * the vault key, whichever way that key was reached.
+   */
   async unlock(name: string, secrets: VaultSecrets): Promise<Unlocked> {
+    try {
+      return await this.unlockUnchecked(name, secrets);
+    } catch (error) {
+      if (error instanceof LockTamperedError) throw new VaultStoreError(error.message, 'corrupt');
+      throw error;
+    }
+  }
+
+  private async unlockUnchecked(name: string, secrets: VaultSecrets): Promise<Unlocked> {
     const lock = this.readLock(name);
     if (!lock) {
       const passphrase = await this.passphrase(name, secrets);
@@ -402,7 +439,46 @@ export class VaultStore {
     const secret = await this.withHolder(slot.vault, secrets, (holder) =>
       holder.revealField(slot.item, VAULT_KEY_FIELD)
     );
+    verifyLock(lock, secret);
     return { secret, lock, via };
+  }
+
+  /**
+   * A changed lock as it is saved. It is tagged when the lock it came from was, when the caller
+   * confirmed the keys that lock is shared with, or when it is shared with nobody, so there is
+   * nothing to vouch for. Otherwise it is saved as it was, without a tag: tagging it would vouch
+   * for a list of keys nobody checked.
+   */
+  private resealed(next: VaultLock, previous: VaultLock, key: string, secrets: VaultSecrets = {}): VaultLock {
+    if (
+      secrets.confirmedRecipients === undefined &&
+      unconfirmedRecipients(previous, VaultStore.ownKeys(secrets)).length
+    ) {
+      return { version: UNAUTHENTICATED_LOCK_VERSION, name: next.name, slots: next.slots };
+    }
+    this.confirm(previous, previous, secrets);
+    return sealLock(next, key);
+  }
+
+  /** The caller's own key: the one key in a lock that is not taken from the lock on trust. */
+  private static ownKeys(secrets: VaultSecrets): string[] {
+    const own = secrets.recipient?.();
+    return own ? [own] : [];
+  }
+
+  /**
+   * Refuses unless the keys in `receiving` can be given the vault key: `lock` carries a tag, or
+   * the caller confirmed the keys `lock` is shared with, or `receiving` holds nobody's key but
+   * the caller's own.
+   */
+  private confirm(lock: VaultLock, receiving: VaultLock, secrets: VaultSecrets): void {
+    try {
+      if (secrets.confirmedRecipients !== undefined) assertRecipientsConfirmed(lock, secrets.confirmedRecipients);
+      else assertRecipientsConfirmed(receiving, undefined, VaultStore.ownKeys(secrets));
+    } catch (error) {
+      if (error instanceof VaultLockError) throw new VaultStoreError(error.message, 'unconfirmed');
+      throw error;
+    }
   }
 
   async openUnlocked(
@@ -456,7 +532,7 @@ export class VaultStore {
       );
       slot = vaultRefSlot(holder, item);
     }
-    const lock = createLock(name, [slot]);
+    const lock = createLock(name, [slot], key);
     mkdirSync(this.vaultsDir, { recursive: true });
     const vault = await this.openUnlocked(name, { secret: key, kdf: VAULT_KEY_KDF });
     await vault.lock();
@@ -474,7 +550,7 @@ export class VaultStore {
       throw new VaultStoreError(`lock vault "${name}" first: it is about to be encrypted under a new key`);
     }
     const key = generateVaultKey();
-    const lock = createLock(name, [await passphraseSlot(key, unlocked.secret, unlocked.kdf)]);
+    const lock = createLock(name, [await passphraseSlot(key, unlocked.secret, unlocked.kdf)], key);
     const vault = await this.openUnlocked(name, unlocked);
     try {
       await vault.changePassphrase(key, VAULT_KEY_KDF);
@@ -489,11 +565,22 @@ export class VaultStore {
   async share(name: string, recipient: string, label: string | undefined, secrets: VaultSecrets): Promise<VaultSummary> {
     this.require(name);
     const unlocked = await this.ensureLock(name, await this.unlock(name, secrets));
-    this.writeLock(withSlot(unlocked.lock, recipientSlot(unlocked.secret, recipient, label)));
+    this.writeLock(
+      this.resealed(
+        withSlot(unlocked.lock, recipientSlot(unlocked.secret, recipient, label)),
+        unlocked.lock,
+        unlocked.secret,
+        secrets
+      )
+    );
     return this.describe(name);
   }
 
-  /** Takes a key away: the vault is encrypted again under a new key the others are given. */
+  /**
+   * Takes a key away: the vault is encrypted again under a new key the others are given. The
+   * others are read from the lock, so the lock has to be one nobody could have added a key to:
+   * its tag was checked when it was opened, or the caller confirmed the keys it lists.
+   */
   async unshare(name: string, ref: string, secrets: VaultSecrets): Promise<VaultSummary> {
     this.require(name);
     if (this.options.borrow?.(name)) {
@@ -506,6 +593,7 @@ export class VaultStore {
     }
     const slots = unlocked.lock.slots.filter((existing) => existing !== slot);
     if (!slots.length) throw new VaultStoreError('that is the only way this vault opens; add another first');
+    this.confirm(unlocked.lock, { ...unlocked.lock, slots }, secrets);
 
     // a passphrase slot is sealed again under the new key, which takes the passphrase itself
     let passphrase = unlocked.passphrase;
@@ -581,7 +669,7 @@ export class VaultStore {
       throw new VaultStoreError('that backup cannot become the personal vault; pick another name');
     }
     if (this.options.borrow?.(name)) throw new VaultStoreError(`lock vault "${name}" first`);
-    const lock = bundle ? { ...parseLock(JSON.stringify(bundle.lock)), name } : null;
+    const lock = bundle ? VaultStore.importedLock(parseLock(JSON.stringify(bundle.lock)), name) : null;
     const file = this.file(name);
     if (existsSync(file)) {
       if (!options.replace) throw new VaultStoreError(`vault "${name}" already exists`);
@@ -597,6 +685,17 @@ export class VaultStore {
     // Invalidate any cached write-only public target so drops never seal to the replaced vault's key
     rmSync(this.pubFile(name), { force: true });
     return this.describe(name);
+  }
+
+  /**
+   * The lock a backup carries, as it is kept here. A slot that points into another vault is never
+   * taken from a file: {@link export} leaves such slots out, a lock's tag does not cover them, and
+   * one that arrived from elsewhere would name a vault and an item on this computer.
+   */
+  private static importedLock(lock: VaultLock, name: string): VaultLock {
+    const slots = lock.slots.filter((slot) => slot.type !== 'vault');
+    if (!slots.length) throw new VaultStoreError('that backup has no way to be opened', 'corrupt');
+    return { ...lock, name, slots };
   }
 
   /** Removes a vault from this computer. Its key item in another vault, if any, is left alone. */
@@ -633,9 +732,14 @@ export class VaultStore {
     try {
       const shares = splitRecoveryIdentity(recovery, split).map(armorShare);
       this.writeLock(
-        withSlot(
+        this.resealed(
+          withSlot(
+            unlocked.lock,
+            recipientSlot(unlocked.secret, recipientToString(recovery.publicKey), BREAK_GLASS)
+          ),
           unlocked.lock,
-          recipientSlot(unlocked.secret, recipientToString(recovery.publicKey), BREAK_GLASS)
+          unlocked.secret,
+          secrets
         )
       );
       return shares;
@@ -654,7 +758,11 @@ export class VaultStore {
     if (shares.length < 2) throw new VaultStoreError('at least two shares are required');
     const recovery = recoverIdentity(shares);
     try {
-      this.writeLock(withSlot(lock, recipientSlot(unlockWithIdentity(lock, recovery), recipient, label)));
+      const key = unlockWithIdentity(lock, recovery);
+      this.writeLock(this.resealed(withSlot(lock, recipientSlot(key, recipient, label)), lock, key));
+    } catch (error) {
+      if (error instanceof LockTamperedError) throw new VaultStoreError(error.message, 'corrupt');
+      throw error;
     } finally {
       recovery.privateKey.fill(0);
     }

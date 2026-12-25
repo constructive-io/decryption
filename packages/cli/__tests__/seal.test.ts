@@ -92,6 +92,14 @@ describe('dcrypt sealed drop-in CLI workflows', () => {
     expect(pubTarget.vault_pub).toMatch(/^dcrypt1/);
     out = [];
 
+    // This vault chooses to take unsigned drops straight in. A vault that never chose holds
+    // them for approval, which the last steps of this test cover.
+    expect(await run(['vault', 'seal-policy', ...authFlags])).toBe(0);
+    expect(stdout()).toBe('approve');
+    out = [];
+    expect(await run(['vault', 'seal-policy', 'inbox', ...authFlags])).toBe(0);
+    out = [];
+
     // 2. Passwordless local drop (no --passphrase-file!)
     const secretFile = file('drop-secret.txt', 'ssh-prod-p@ss!');
     expect(

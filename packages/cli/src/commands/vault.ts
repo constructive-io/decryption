@@ -17,7 +17,15 @@ import { CliError, EXIT } from '../utils/errors';
 import { emit, readInput, writeOutput } from '../utils/io';
 import { resolvePassphrase } from '../utils/passphrase';
 import { readStoredIdentity, vaultFile } from '../utils/stash';
-import { inStore, openVaultNamed, secretsFrom, unlockSlot, vaultName, vaultStore } from '../utils/vaults';
+import {
+  inStore,
+  openVaultNamed,
+  secretsFrom,
+  sharingSecretsFrom,
+  unlockSlot,
+  vaultName,
+  vaultStore,
+} from '../utils/vaults';
 import {
   dropCommand,
   ingestCommand,
@@ -67,7 +75,8 @@ Subcommands:
   drop [<title>]          Seal & drop item(s) into the vault without the master password
   ingest [<file>]         Ingest portable sealed packet(s) from "dcrypt seal"
   writers <cmd>           Manage trusted Ed25519 writer keys (keygen|list|add|rm)
-  seal-policy [mode]      Get or set unsigned drop policy (inbox|approve|reject)
+  seal-policy [mode]      Get or set what happens to unsigned drops: approve (the
+                          default: they wait for "pending approve"), inbox, or reject
   rotate-seal-key         Rotate the vault's write-only seal keypair
   pending <cmd>           Review pending unsigned drops (list|approve|reject)
 
@@ -76,6 +85,8 @@ Options:
   --unlock <how>          How to open it when it opens more than one way
   --shares <n>            Recovery shares to produce       (default: 5)
   --threshold <n>         Shares needed to recover         (default: 3)
+  --confirm-recipients    You have checked "share list": needed once to change who opens
+                          a vault whose list was saved by an older version
   --kind <kind>           login | note | card | identity | wallet | totp | ssh_key
   --field <name>          Field name for "item add" (default depends on kind)
   --reveal                Include secret values in "item get" output
@@ -178,7 +189,9 @@ const shareAdd = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =
   if (!recipient) throw new CliError('a recipient is required: the "dcrypt1…" key of the person to share with');
   const name = vaultName(newArgv);
   const label = typeof newArgv.label === 'string' ? newArgv.label : undefined;
-  const summary = await inStore((store) => store.share(name, recipient, label, secretsFrom(newArgv, prompter)));
+  const summary = await inStore((store) =>
+    store.share(name, recipient, label, sharingSecretsFrom(newArgv, prompter, name))
+  );
   emit(newArgv, summary, () => `vault "${name}" now opens with ${label ?? recipient}'s key`);
 };
 
@@ -186,7 +199,7 @@ const shareRm = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> =>
   const { first, newArgv } = takeFirst(argv);
   if (!first) throw new CliError('say who to remove: a label or a "dcrypt1…" key');
   const name = vaultName(newArgv);
-  const summary = await inStore((store) => store.unshare(name, first, secretsFrom(newArgv, prompter)));
+  const summary = await inStore((store) => store.unshare(name, first, sharingSecretsFrom(newArgv, prompter, name)));
   emit(newArgv, summary, () => `removed "${first}"; vault "${name}" was encrypted again under a new key`);
 };
 
@@ -235,7 +248,7 @@ const recoverySetup = async (argv: ParsedArgs, prompter: Inquirerer): Promise<vo
   const shares = Number(argv.shares ?? 5);
   const threshold = Number(argv.threshold ?? 3);
   const produced = await inStore((store) =>
-    store.setupRecovery(name, { shares, threshold }, secretsFrom(argv, prompter))
+    store.setupRecovery(name, { shares, threshold }, sharingSecretsFrom(argv, prompter, name))
   );
   emit(argv, { name, threshold, shares: produced }, () =>
     [

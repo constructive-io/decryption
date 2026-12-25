@@ -1,0 +1,29 @@
+{
+  "vaultKey": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+  "lock": {
+    "version": 1,
+    "name": "work",
+    "slots": [
+      {
+        "type": "recipient",
+        "recipient": "dcrypt15nsf9y4k28p83wth93tf7hafhvfajp45d2mge80ems45gz0c5gystdxgqc",
+        "label": "owner",
+        "stanza": {
+          "recipient": "1a92f23852dc908d",
+          "ephemeral": "979362e99878b7520911c528cca0d12c70f1e41e1af806a2c3addbcfc34ea50a",
+          "wrapped": "c7c9d6fc8b81b0274cb4dbff300cdd7fc3af9f2b07e4207de0c968084efac35637c56befbeed949c93849978fb70c85b43ac9309391ef0e1ab774426201a31aa8cc0b499f24c0339"
+        }
+      },
+      {
+        "type": "recipient",
+        "recipient": "dcrypt1e6xn45wvkce7c7msc9upffw8dmxs9959q5xng369hgzcwrjc04vsc0exsu",
+        "label": "teammate",
+        "stanza": {
+          "recipient": "cfa570c653bd212b",
+          "ephemeral": "73c67bb17ef002e62c514359bfb5c30824879637ca36fd1efdbbaf756857a022",
+          "wrapped": "c5641ee210c6c820b9efa68821500e3c043433ff118134c91dcaaf5f6bd849326d19c6908c96d589a8e6d609ab6b62338c8366e4a32f4dfaa9a93584e700cec7f7b14dfe06477395"
+        }
+      }
+    ]
+  }
+}

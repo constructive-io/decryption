@@ -60,12 +60,28 @@ export const secretsFrom = (argv: ParsedArgs, prompter: Inquirerer): VaultSecret
   kdf: argv.kdf === undefined ? undefined : resolveKdf(argv.kdf),
 });
 
+/** Said whenever a change is refused until the caller has checked who a vault is shared with. */
+export const CONFIRM_RECIPIENTS_HINT =
+  'Once you have checked them, repeat the command with --confirm-recipients.';
+
+/**
+ * The store's secrets for a change to who can open the vault `name`. With `--confirm-recipients`
+ * the caller vouches for the keys the vault is shared with as they are listed right now.
+ */
+export const sharingSecretsFrom = (argv: ParsedArgs, prompter: Inquirerer, name: string): VaultSecrets => ({
+  ...secretsFrom(argv, prompter),
+  ...(argv['confirm-recipients']
+    ? { confirmedRecipients: vaultStore().describe(name).sharedWith.map(({ recipient }) => recipient) }
+    : {}),
+});
+
 const STORE_EXIT: Record<VaultStoreError['code'], number> = {
   usage: EXIT.usage,
   auth: EXIT.auth,
   not_found: EXIT.notFound,
   permission: EXIT.permission,
   corrupt: EXIT.corrupt,
+  unconfirmed: EXIT.usage,
 };
 
 /** Runs a store operation, turning what it throws into the CLI's errors and exit codes. */
@@ -73,7 +89,10 @@ export const inStore = async <T>(run: (store: VaultStore) => T | Promise<T>): Pr
   try {
     return await run(vaultStore());
   } catch (error) {
-    if (error instanceof VaultStoreError) throw new CliError(error.message, STORE_EXIT[error.code]);
+    if (error instanceof VaultStoreError) {
+      const hint = error.code === 'unconfirmed' ? `\n${CONFIRM_RECIPIENTS_HINT}` : '';
+      throw new CliError(error.message + hint, STORE_EXIT[error.code]);
+    }
     if (error instanceof Error && /passphrase/i.test(error.constructor.name)) {
       throw new CliError('wrong master password', EXIT.auth);
     }

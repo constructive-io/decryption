@@ -12,7 +12,14 @@ import {
 
 import { FieldPurpose, ItemKind, VaultPublicTarget } from './types';
 
-export const SEALED_ENVELOPE_VERSION = 1;
+/** The envelope version written by this package: the sender is bound into what is sealed. */
+export const SEALED_ENVELOPE_VERSION = 2;
+/**
+ * The version before the sender was bound into the sealed payload. Still opened, never written.
+ * Its signature can be taken off or replaced without the sealed payload noticing, so a version 1
+ * drop is only as trustworthy as the policy for drops with no signature at all.
+ */
+export const UNBOUND_ENVELOPE_VERSION = 1;
 export const VAULT_TARGET_PREFIX = 'dcrypt-vault:v1:';
 export const WRITER_PUB_PREFIX = 'ed25519:';
 export const WRITER_SEC_PREFIX = 'dcrypt-writer-sec:v1:';
@@ -67,7 +74,7 @@ export interface SealedItemPayload {
 }
 
 export interface SealedItemEnvelope {
-  dcrypt_sealed_item: 1;
+  dcrypt_sealed_item: 1 | 2;
   vault_id: string;
   item_id: string;
   nonce: string;
@@ -256,18 +263,29 @@ const validateVaultTarget = (target: VaultPublicTarget): VaultPublicTarget => {
   };
 };
 
-const envelopeAad = (
-  vaultId: string,
-  itemId: string,
-  nonce: string,
-  createdAt: string
-): string => `dcrypt-sealed-item:v1:${vaultId}:${itemId}:${nonce}:${createdAt}`;
+/**
+ * What the sealed payload is bound to. From version 2 that includes who signed the envelope (or
+ * that nobody did), so the signature cannot be taken off, or replaced by another writer's, and
+ * the payload still open. Written as a JSON array so no field can run into the next.
+ */
+const envelopeAad = (envelope: Omit<SealedItemEnvelope, 'payload'>): string =>
+  envelope.dcrypt_sealed_item === UNBOUND_ENVELOPE_VERSION
+    ? `dcrypt-sealed-item:v1:${envelope.vault_id}:${envelope.item_id}:${envelope.nonce}:${envelope.created_at}`
+    : JSON.stringify([
+      'dcrypt-sealed-item',
+      envelope.dcrypt_sealed_item,
+      envelope.vault_id,
+      envelope.item_id,
+      envelope.nonce,
+      envelope.created_at,
+      envelope.sender_key_id || null,
+    ]);
 
 const signingDigest = (envelope: SealedItemEnvelope): Uint8Array =>
   sha256(
     utf8ToBytes(
       JSON.stringify([
-        SEALED_ENVELOPE_VERSION,
+        envelope.dcrypt_sealed_item,
         envelope.vault_id,
         envelope.item_id,
         envelope.nonce,
@@ -317,7 +335,7 @@ export const assertValidEnvelope = (value: unknown): SealedItemEnvelope => {
     throw new SealedItemError('sealed item envelope must be an object', 'invalid_envelope');
   }
   const env = value as Partial<SealedItemEnvelope>;
-  if (env.dcrypt_sealed_item !== SEALED_ENVELOPE_VERSION) {
+  if (env.dcrypt_sealed_item !== SEALED_ENVELOPE_VERSION && env.dcrypt_sealed_item !== UNBOUND_ENVELOPE_VERSION) {
     throw new SealedItemError('unsupported or missing dcrypt_sealed_item version', 'invalid_envelope');
   }
   if (typeof env.vault_id !== 'string' || !env.vault_id.length) {
@@ -331,6 +349,13 @@ export const assertValidEnvelope = (value: unknown): SealedItemEnvelope => {
   }
   if (typeof env.created_at !== 'string' || Number.isNaN(Date.parse(env.created_at))) {
     throw new SealedItemError('sealed item envelope has an invalid created_at timestamp', 'invalid_envelope');
+  }
+  if (
+    env.dcrypt_sealed_item === SEALED_ENVELOPE_VERSION &&
+    env.sender_key_id !== undefined &&
+    (typeof env.sender_key_id !== 'string' || !/^[0-9a-f]{16}$/.test(env.sender_key_id))
+  ) {
+    throw new SealedItemError('sealed item envelope has an invalid sender key id', 'invalid_envelope');
   }
   if (
     !env.payload ||
@@ -347,8 +372,9 @@ export const assertValidEnvelope = (value: unknown): SealedItemEnvelope => {
 
 /**
  * Encrypts a single item to a vault's write-only public key (`vault_pub`), bound to `vault_id`,
- * `item_id`, `nonce` and `created_at` via AEAD AAD. Optionally signs the envelope with an Ed25519
- * writer private key.
+ * `item_id`, `nonce`, `created_at` and the signing writer's key id via AEAD AAD. Optionally signs
+ * the envelope with an Ed25519 writer private key; the writer's public key then also travels
+ * inside the sealed payload, where only the vault can read it.
  */
 export const sealItem = (
   item: SealedItemPayload,
@@ -360,24 +386,25 @@ export const sealItem = (
   const item_id = options.itemId ?? bytesToHex(randomBytes(16));
   const nonce = options.nonce ?? bytesToHex(randomBytes(24));
   const created_at = options.createdAt ?? new Date().toISOString();
-  const aad = envelopeAad(target.vault_id, item_id, nonce, created_at);
-
-  const payload = sealTo(JSON.stringify(clean), [target.vault_pub], aad);
-  const envelope: SealedItemEnvelope = {
+  const writer = options.writerPrivateKey ? writerKeyFromPrivate(options.writerPrivateKey) : null;
+  const header: Omit<SealedItemEnvelope, 'payload'> = {
     dcrypt_sealed_item: SEALED_ENVELOPE_VERSION,
     vault_id: target.vault_id,
     item_id,
     nonce,
     created_at,
-    payload,
+    ...(writer ? { sender_key_id: writer.keyId } : {}),
   };
-
-  if (options.writerPrivateKey) {
-    const pair = writerKeyFromPrivate(options.writerPrivateKey);
-    envelope.sender_key_id = pair.keyId;
-    envelope.sender_sig = bytesToHex(ed25519.sign(signingDigest(envelope), pair.privateKey));
+  const sealed: SealedItemPayload & { writer?: string } = writer
+    ? { ...clean, writer: formatWriterPublicKey(writer.publicKey) }
+    : clean;
+  const envelope: SealedItemEnvelope = {
+    ...header,
+    payload: sealTo(JSON.stringify(sealed), [target.vault_pub], envelopeAad(header)),
+  };
+  if (writer) {
+    envelope.sender_sig = bytesToHex(ed25519.sign(signingDigest(envelope), writer.privateKey));
   }
-
   return envelope;
 };
 
@@ -402,12 +429,34 @@ export const verifyEnvelopeSignature = (
   }
 };
 
+/** A sealed item once opened, with what the sealed payload itself says about who wrote it. */
+export interface UnsealedItem {
+  payload: SealedItemPayload;
+  /**
+   * The public key of the writer named inside the sealed payload: the one whose key id the
+   * envelope carries. `null` for a drop sealed without a signature, and for a version 1 drop,
+   * which names nobody inside.
+   */
+  writerPublicKey: Uint8Array | null;
+}
+
 /** Decrypts and authenticates a sealed item envelope using the vault's private seal identity. */
 export const openSealedItem = (
   envelopeInput: SealedItemEnvelope,
   vaultIdentity: Identity,
   expectedVaultId: string
-): SealedItemPayload => {
+): SealedItemPayload => unsealItem(envelopeInput, vaultIdentity, expectedVaultId).payload;
+
+/**
+ * {@link openSealedItem}, also returning the writer the sealed payload names. Opening fails when
+ * the envelope's sender is not the one the payload was sealed for: a signature that was taken
+ * off, added, or swapped for another writer's.
+ */
+export const unsealItem = (
+  envelopeInput: SealedItemEnvelope,
+  vaultIdentity: Identity,
+  expectedVaultId: string
+): UnsealedItem => {
   const envelope = assertValidEnvelope(envelopeInput);
   if (envelope.vault_id !== expectedVaultId) {
     throw new SealedItemError(
@@ -415,7 +464,7 @@ export const openSealedItem = (
       'wrong_vault'
     );
   }
-  const aad = envelopeAad(envelope.vault_id, envelope.item_id, envelope.nonce, envelope.created_at);
+  const aad = envelopeAad(envelope);
   let plaintextBytes: Uint8Array;
   try {
     plaintextBytes = openAs(envelope.payload, vaultIdentity, aad);
@@ -423,13 +472,36 @@ export const openSealedItem = (
     const reason = error instanceof Error ? error.message : 'decryption failed';
     throw new SealedItemError(`failed to unseal item: ${reason}`, 'tampered');
   }
-  let parsed: SealedItemPayload;
+  let parsed: SealedItemPayload & { writer?: unknown };
   try {
     parsed = JSON.parse(Buffer.from(plaintextBytes).toString('utf8')) as SealedItemPayload;
   } catch {
     throw new SealedItemError('unsealed item payload is not valid JSON', 'tampered');
   }
-  return validatePayload(parsed);
+  const payload = validatePayload(parsed);
+  if (envelope.dcrypt_sealed_item === UNBOUND_ENVELOPE_VERSION) return { payload, writerPublicKey: null };
+  return { payload, writerPublicKey: writerNamedInside(parsed?.writer, envelope.sender_key_id || null) };
+};
+
+/** The writer a version 2 payload names, checked against the key id on its envelope. */
+const writerNamedInside = (writer: unknown, senderKeyId: string | null): Uint8Array | null => {
+  if (senderKeyId === null) {
+    if (writer !== undefined) {
+      throw new SealedItemError('sealed item names a writer but its envelope carries none', 'tampered');
+    }
+    return null;
+  }
+  let publicKey: Uint8Array;
+  try {
+    if (typeof writer !== 'string') throw new Error('missing');
+    publicKey = parseWriterPublicKey(writer);
+  } catch {
+    throw new SealedItemError('sealed item does not name the writer its envelope carries', 'tampered');
+  }
+  if (writerKeyId(publicKey) !== senderKeyId) {
+    throw new SealedItemError('sealed item names a different writer than its envelope carries', 'tampered');
+  }
+  return publicKey;
 };
 
 /**

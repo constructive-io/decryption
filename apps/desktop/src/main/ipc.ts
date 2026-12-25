@@ -100,9 +100,15 @@ export const registerIpc = (service: VaultService, agents: AgentService): void =
         );
       })
   );
-  handle(CHANNELS.vaultsUnshare, (name: string, ref: string, passphrase?: string) =>
+  handle(CHANNELS.vaultsUnshare, (name: string, ref: string, passphrase?: string, sharedWith?: string[]) =>
     service.whileClosed(assertString(name), optional(passphrase), async () => {
-      await service.store.unshare(name, assertString(ref), service.secrets(optional(passphrase)));
+      await service.store.unshare(name, assertString(ref), {
+        ...service.secrets(optional(passphrase)),
+        // the keys the person was looking at when they asked: nobody else is given the new key
+        ...(sharedWith === undefined || sharedWith === null
+          ? {}
+          : { confirmedRecipients: assertStringArray(sharedWith) }),
+      });
     })
   );
   handle(CHANNELS.vaultsExport, (name: string): unknown =>

@@ -218,8 +218,12 @@ export interface DcryptApi {
     remove(name: string): Promise<void>;
     /** Lets a teammate's key open the vault. */
     share(name: string, recipient: string, label?: string, passphrase?: string): Promise<void>;
-    /** Takes a key away and encrypts the vault again under a new key. */
-    unshare(name: string, ref: string, passphrase?: string): Promise<void>;
+    /**
+     * Takes a key away and encrypts the vault again under a new key. `sharedWith` is the list of
+     * keys the person was shown: the others are only given the new key if the vault still lists
+     * exactly those.
+     */
+    unshare(name: string, ref: string, passphrase?: string, sharedWith?: string[]): Promise<void>;
     /** Writes the vault, still encrypted, to a file to send or keep. */
     exportFile(name: string): Promise<BackupResult>;
     /** Loads a vault file someone sent, or a backup, as a new vault; resolves to its name. */

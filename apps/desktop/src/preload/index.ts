@@ -28,7 +28,8 @@ const api: DcryptApi & {
     remove: (name) => invoke(CHANNELS.vaultsRemove, name),
     share: (name, recipient, label, passphrase) =>
       invoke(CHANNELS.vaultsShare, name, recipient, label, passphrase),
-    unshare: (name, ref, passphrase) => invoke(CHANNELS.vaultsUnshare, name, ref, passphrase),
+    unshare: (name, ref, passphrase, sharedWith) =>
+      invoke(CHANNELS.vaultsUnshare, name, ref, passphrase, sharedWith),
     exportFile: (name) => invoke(CHANNELS.vaultsExport, name),
     importFile: () => invoke(CHANNELS.vaultsImport),
     recoverySetup: (name, shares, threshold, passphrase) =>

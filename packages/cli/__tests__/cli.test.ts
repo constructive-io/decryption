@@ -797,4 +797,79 @@ describe('secrets', () => {
     await withIdentity();
     expect(await run(`secrets list --file ${join(work, 'nope.json')}`)).toBe(EXIT.notFound);
   });
+
+  it('refuses a vault whose recipient list was edited by hand', async () => {
+    await withIdentity();
+    const vault = join(work, 'vault.json');
+    await run(`secrets init --file ${vault}`);
+    const saved = JSON.parse(readFileSync(vault, 'utf8'));
+    expect(saved.dcrypt).toBe(2);
+    expect(saved.mac).toMatch(/^[0-9a-f]{64}$/);
+    writeFileSync(vault, JSON.stringify({ ...saved, recipients: [{ ...saved.recipients[0], label: 'someone-else' }] }));
+
+    expect(await run(`secrets rekey --file ${vault} --passphrase-file ${passphrase()}`)).toBe(EXIT.corrupt);
+    expect(await run(`secrets export --file ${vault} --passphrase-file ${passphrase()}`)).toBe(EXIT.corrupt);
+  });
+
+  it('rekeys a vault from an older version only once its recipients are confirmed', async () => {
+    await withIdentity();
+    const vault = join(work, 'vault.json');
+    await run(`secrets init --file ${vault}`);
+    const value = file('db.txt', 'postgres://localhost/app');
+    await run(`secrets set DATABASE_URL --in ${value} --file ${vault} --passphrase-file ${passphrase()}`);
+
+    // a second identity, standing in for a teammate
+    process.env.APPSTASH_BASE_DIR = mkdtempSync(join(tmpdir(), 'dcrypt-other-'));
+    out = [];
+    await run(`keys generate --kdf ${FAST_KDF} --json --passphrase-file ${file('other.txt', 'teammate')}`);
+    const teammate = JSON.parse(stdout()).recipient as string;
+    process.env.APPSTASH_BASE_DIR = home;
+    expect(
+      await run(
+        `secrets add-recipient --file ${vault} --label teammate --recipient ${teammate} --passphrase-file ${passphrase()}`
+      )
+    ).toBe(0);
+
+    // Marked as the older version with its values left in, the file is refused: a value is bound
+    // to the version it was written under.
+    const saved = JSON.parse(readFileSync(vault, 'utf8'));
+    delete saved.mac;
+    writeFileSync(vault, JSON.stringify({ ...saved, dcrypt: 1 }, null, 2) + '\n');
+    expect(await run(`secrets get DATABASE_URL --file ${vault} --passphrase-file ${passphrase()}`)).toBe(EXIT.corrupt);
+
+    // The file as the release before this one wrote it: no tag, and a value written the older way.
+    writeFileSync(vault, JSON.stringify({ ...saved, dcrypt: 1, values: {} }, null, 2) + '\n');
+    expect(await run(`secrets set DATABASE_URL --in ${value} --file ${vault} --passphrase-file ${passphrase()}`)).toBe(0);
+    const before = readFileSync(vault, 'utf8');
+    expect(JSON.parse(before).dcrypt).toBe(1);
+
+    // it still reads, and a value can still be set without changing its format
+    out = [];
+    expect(await run(`secrets get DATABASE_URL --file ${vault} --passphrase-file ${passphrase()}`)).toBe(0);
+    expect(stdout()).toBe('postgres://localhost/app');
+    expect(await run(`secrets set OTHER --in ${value} --file ${vault} --passphrase-file ${passphrase()}`)).toBe(0);
+    expect(JSON.parse(readFileSync(vault, 'utf8')).dcrypt).toBe(1);
+    writeFileSync(vault, before);
+
+    const errors: string[] = [];
+    (process.stderr.write as jest.Mock).mockImplementation((chunk) => {
+      errors.push(String(chunk));
+      return true;
+    });
+    expect(await run(`secrets rekey --file ${vault} --passphrase-file ${passphrase()}`)).toBe(EXIT.usage);
+    expect(errors.join('')).toMatch(/older version[\s\S]*teammate\s+dcrypt1[\s\S]*--confirm-recipients/);
+    expect(readFileSync(vault, 'utf8')).toBe(before);
+
+    expect(
+      await run(`secrets rekey --file ${vault} --confirm-recipients --passphrase-file ${passphrase()}`)
+    ).toBe(0);
+    const rekeyed = JSON.parse(readFileSync(vault, 'utf8'));
+    expect(rekeyed.dcrypt).toBe(2);
+    expect(rekeyed.mac).toMatch(/^[0-9a-f]{64}$/);
+    out = [];
+    expect(await run(`secrets get DATABASE_URL --file ${vault} --passphrase-file ${passphrase()}`)).toBe(0);
+    expect(stdout()).toBe('postgres://localhost/app');
+    // from here on nothing has to be confirmed
+    expect(await run(`secrets rekey --file ${vault} --passphrase-file ${passphrase()}`)).toBe(0);
+  });
 });

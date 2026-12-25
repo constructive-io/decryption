@@ -195,6 +195,8 @@ describe('Vault & VaultStore sealed drop-in security regressions', () => {
     store.writePublicTarget(DEFAULT_VAULT, pubTarget);
     const existing = await initial.createItem('login', 'GitHub');
     await initial.setField(existing.id, 'password', 'password', 'original-secret');
+    // this vault chose to take unsigned drops straight in; by default they wait to be approved
+    await initial.setUnsignedDropPolicy('inbox');
     await initial.save();
     await initial.lock();
 

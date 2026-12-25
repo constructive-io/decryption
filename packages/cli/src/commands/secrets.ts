@@ -10,10 +10,12 @@ import {
   listKeys,
   parseDotenv,
   parseVault,
+  RekeyOptions,
   removeRecipient,
   rotateFileKey,
   serializeVault,
   setValues,
+  UnconfirmedRecipientsError,
   Vault,
 } from '@decryption/secrets';
 import { spawnSync } from 'child_process';
@@ -26,6 +28,7 @@ import { CliError, EXIT } from '../utils/errors';
 import { emit, readInput, writeOutput } from '../utils/io';
 import { resolvePassphrase } from '../utils/passphrase';
 import { loadIdentity, readStoredIdentity, vaultPath } from '../utils/stash';
+import { CONFIRM_RECIPIENTS_HINT } from '../utils/vaults';
 
 export const secretsUsage = `
 Secrets Command:
@@ -55,6 +58,8 @@ Options:
   --format <fmt>          dotenv | json | yaml | shell           (default: dotenv)
   --label <name>          Recipient label, for add-recipient
   --recipient <dcrypt1…>  Recipient string, for add-recipient
+  --confirm-recipients    You have checked "recipients": needed once to rekey a vault
+                          whose recipient list was saved by an older version
   --in <file>             Read a value or .env file ("-" for stdin)
   --out <file>            Write output to a file
   --json                  Machine-readable output
@@ -86,6 +91,28 @@ const loadVault = (argv: ParsedArgs): Vault => {
 
 const storeVault = (argv: ParsedArgs, vault: Vault): void => {
   writeFileSync(fileOf(argv), serializeVault(vault), { mode: 0o600 });
+};
+
+/**
+ * What a rekey is told about the recipients. With `--confirm-recipients` the caller vouches for
+ * the list as the file has it right now; without it, a file whose list is not authenticated is
+ * not rekeyed.
+ */
+const rekeyOptions = (argv: ParsedArgs, vault: Vault): RekeyOptions =>
+  argv['confirm-recipients']
+    ? { confirmedRecipients: vault.recipients.map(({ recipient }) => recipient) }
+    : {};
+
+/** Runs a rekey, saying how to proceed when the recipients have to be confirmed first. */
+const rekeyed = (rekey: () => Vault): Vault => {
+  try {
+    return rekey();
+  } catch (error) {
+    if (error instanceof UnconfirmedRecipientsError) {
+      throw new CliError(`${error.message}\n${CONFIRM_RECIPIENTS_HINT}`);
+    }
+    throw error;
+  }
 };
 
 const unlockIdentity = async (argv: ParsedArgs, prompter: Inquirerer): Promise<Identity> =>
@@ -196,14 +223,22 @@ const addRecipientCmd = async (argv: ParsedArgs, prompter: Inquirerer): Promise<
     { type: 'text', name: 'recipient', message: 'Their dcrypt1… recipient string', required: true },
   ]);
   const identity = await unlockIdentity(argv, prompter);
-  storeVault(
-    argv,
-    addRecipient(loadVault(argv), identity, {
-      label: String(answers.label),
-      recipient: String(answers.recipient),
-    })
-  );
-  identity.privateKey.fill(0);
+  const vault = loadVault(argv);
+  try {
+    storeVault(
+      argv,
+      rekeyed(() =>
+        addRecipient(
+          vault,
+          identity,
+          { label: String(answers.label), recipient: String(answers.recipient) },
+          rekeyOptions(argv, vault)
+        )
+      )
+    );
+  } finally {
+    identity.privateKey.fill(0);
+  }
   emit(argv, { added: answers.label, rekeyed: true }, () => `added ${answers.label} and rekeyed`);
 };
 
@@ -212,15 +247,26 @@ const removeRecipientCmd = async (argv: ParsedArgs, prompter: Inquirerer): Promi
   const target = first ?? (typeof argv.label === 'string' ? argv.label : undefined);
   if (!target) throw new CliError('pass the label or recipient string to remove');
   const identity = await unlockIdentity(newArgv, prompter);
-  storeVault(newArgv, removeRecipient(loadVault(newArgv), identity, target));
-  identity.privateKey.fill(0);
+  const vault = loadVault(newArgv);
+  try {
+    storeVault(
+      newArgv,
+      rekeyed(() => removeRecipient(vault, identity, target, rekeyOptions(newArgv, vault)))
+    );
+  } finally {
+    identity.privateKey.fill(0);
+  }
   emit(newArgv, { removed: target, rekeyed: true }, () => `removed ${target} and rekeyed`);
 };
 
 const rekey = async (argv: ParsedArgs, prompter: Inquirerer): Promise<void> => {
   const identity = await unlockIdentity(argv, prompter);
-  storeVault(argv, rotateFileKey(loadVault(argv), identity));
-  identity.privateKey.fill(0);
+  const vault = loadVault(argv);
+  try {
+    storeVault(argv, rekeyed(() => rotateFileKey(vault, identity, rekeyOptions(argv, vault))));
+  } finally {
+    identity.privateKey.fill(0);
+  }
   emit(argv, { rekeyed: true }, () => 'rekeyed');
 };
 

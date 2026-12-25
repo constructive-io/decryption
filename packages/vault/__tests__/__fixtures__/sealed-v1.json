@@ -1,0 +1,43 @@
+{
+  "target": {
+    "version": 1,
+    "vault_id": "fixture-vault-0001",
+    "vault_pub": "dcrypt14sqmygy7sc65lwznyda4mc85l2cncl7t7se6v8qpjd5kzllv7y9sxyt7c7"
+  },
+  "unsigned": {
+    "dcrypt_sealed_item": 1,
+    "vault_id": "fixture-vault-0001",
+    "item_id": "11111111111111111111111111111111",
+    "nonce": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "created_at": "2026-01-01T00:00:00.000Z",
+    "payload": {
+      "stanzas": [
+        {
+          "recipient": "99428f8b20c25e95",
+          "ephemeral": "93d992210385c7fb20f3f061c114d5f2aa09e5081bc45b688e23f0b21cf31255",
+          "wrapped": "ad5888b73f77cd7c174c99b330f04cb1561dc075543d52cace575b88961d06ef838f604c4e42c3f34d71e8601b3d734308df8ac6c6036c25bd9a2c1378dfb620004d7f451e54d089"
+        }
+      ],
+      "ciphertext": "989bcbf75c04b2df7c7162909250c9f0496b52d53d52c678faab87cc9c0c54588424ada9fb0fd0dd1e2b9e3916244b8d9075a9f7278eccf6e160b8246b14a4b046bb55aa596c3ef966b3abb793062f8f496c3c37ad426ee0fa7060d62723cbfacf02bb3d3972cefad1260d3980eed50cc06277592b65e957ae9fe04da8443ac89f6db6426c290254"
+    }
+  },
+  "signed": {
+    "dcrypt_sealed_item": 1,
+    "vault_id": "fixture-vault-0001",
+    "item_id": "22222222222222222222222222222222",
+    "nonce": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "created_at": "2026-01-01T00:00:00.000Z",
+    "payload": {
+      "stanzas": [
+        {
+          "recipient": "99428f8b20c25e95",
+          "ephemeral": "cd9bf644c80724ce1a840f7dbdb28384f5f5643a22531c36c02777dc74e8fd0b",
+          "wrapped": "587dfdef922821dd57c48f2b0e104eb95c57138d9eb3ef419819714e9d3b08c7998c72f824aeb58c759850affe2b1ddc0235d1788fdf34e039ba22c98ea9cb658a7080c7dc092961"
+        }
+      ],
+      "ciphertext": "7a8fba61c401317811ec2b41ebc7400fbb8300a0ae4d31724fe3abdecb43a3231b0e28942ffc5084914fbd3916cfaae1751344324042d12887945a44cf8b148e5688b4003e94e32cd0197128cab51ad42a1341ee6f97ab22793f5a3184d77ae242b17642cfe5b0216c8b7ba3ca79bac4a7dd87880309d5f49f3eda48c24e40b0550dffdd420632a7"
+    },
+    "sender_key_id": "b62e867fa2f33afe",
+    "sender_sig": "35254a242dc553c49e7c2754d10f794be12960866210fa8af386d53aa08ef48b959285174092fa92f15ebb2584ebb9c7b4b877024e7b5029608573b530eb7706"
+  }
+}
