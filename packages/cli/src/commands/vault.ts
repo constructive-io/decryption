@@ -75,7 +75,8 @@ Subcommands:
   drop [<title>]          Seal & drop item(s) into the vault without the master password
   ingest [<file>]         Ingest portable sealed packet(s) from "dcrypt seal"
   writers <cmd>           Manage trusted Ed25519 writer keys (keygen|list|add|rm)
-  seal-policy [mode]      Get or set unsigned drop policy (inbox|approve|reject)
+  seal-policy [mode]      Get or set what happens to unsigned drops: approve (the
+                          default: they wait for "pending approve"), inbox, or reject
   rotate-seal-key         Rotate the vault's write-only seal keypair
   pending <cmd>           Review pending unsigned drops (list|approve|reject)
 
