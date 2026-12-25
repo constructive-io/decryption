@@ -17,6 +17,17 @@ jest.setTimeout(300000);
 const MODULE_PATH = path.resolve(__dirname, '../../../pgpm-modules/dcrypt-vault');
 const FAST = { t: 1, m: 8192, p: 1 };
 
+/**
+ * Takes out of an open vault what this release records about its lock, leaving the vault as the
+ * release before this one would have saved it. For tests only: nothing in the package itself can
+ * make a vault forget.
+ */
+const forgetLockFormat = async (vault: object): Promise<void> => {
+  const database = Reflect.get(vault, 'database') as { query(sql: string): Promise<unknown> };
+  await database.query(`DELETE FROM dcrypt_vault.meta WHERE key = 'lock_format'`);
+  (Reflect.get(vault, 'markDirty') as (items?: boolean) => void).call(vault, false);
+};
+
 const setup = async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dcrypt-sharing-'));
   const store = new VaultStore({ dir, modulePath: MODULE_PATH });
@@ -35,11 +46,22 @@ const setup = async () => {
 
   const read = (): VaultLock => JSON.parse(readFileSync(store.lockFile('work'), 'utf8')) as VaultLock;
   const write = (lock: VaultLock): void => writeFileSync(store.lockFile('work'), JSON.stringify(lock, null, 2) + '\n');
-  /** The lock as the release before this one saved it: the same slots, no tag. */
-  const saveAsOlderVersion = (): void => {
+  /** The edit someone with write access to the lock file can make: mark it as the older version. */
+  const markAsOlderVersion = (): void => {
     const lock = read();
     delete lock.mac;
     write({ ...lock, version: 1 });
+  };
+  /**
+   * The vault as the release before this one left it: the same slots in its lock, no tag, and
+   * nothing remembered inside the vault about its lock.
+   */
+  const saveAsOlderVersion = async (): Promise<void> => {
+    const { secret, kdf } = await store.unlock('work', secrets);
+    const vault = await store.openUnlocked('work', { secret, kdf });
+    await forgetLockFormat(vault);
+    await vault.lock();
+    markAsOlderVersion();
   };
   /** The edit someone with write access to the lock file, and no key, can make. */
   const injectKey = (): void => {
@@ -47,7 +69,7 @@ const setup = async () => {
     write({ ...lock, slots: [...lock.slots, recipientSlot(generateVaultKey(), keyOf(outsider), 'backup')] });
   };
   const labels = (): string[] => store.describe('work').sharedWith.map((person) => person.label ?? '');
-  return { store, secrets, owner, teammate, outsider, keyOf, read, write, saveAsOlderVersion, injectKey, labels };
+  return { store, secrets, owner, teammate, outsider, keyOf, read, write, saveAsOlderVersion, markAsOlderVersion, injectKey, labels };
 };
 
 const codeOf = async (attempt: Promise<unknown>): Promise<string> => {
@@ -78,7 +100,7 @@ describe('who a vault is shared with', () => {
 
   it('keeps a lock from an older version working, and asks before giving its keys a new vault key', async () => {
     const { store, secrets, keyOf, owner, teammate, read, saveAsOlderVersion, labels } = await setup();
-    saveAsOlderVersion();
+    await saveAsOlderVersion();
 
     const vault = await store.open('work', secrets);
     await vault.discard();
@@ -110,7 +132,7 @@ describe('who a vault is shared with', () => {
 
   it('does not give the new vault key to a key added by hand to an older lock', async () => {
     const { store, secrets, keyOf, owner, teammate, outsider, read, saveAsOlderVersion, injectKey } = await setup();
-    saveAsOlderVersion();
+    await saveAsOlderVersion();
     injectKey();
 
     // Control: the older format opens with the extra key in it.
@@ -137,7 +159,7 @@ describe('who a vault is shared with', () => {
 
   it('needs nothing confirmed when the new vault key goes to the caller alone', async () => {
     const { store, secrets, read, saveAsOlderVersion, labels } = await setup();
-    saveAsOlderVersion();
+    await saveAsOlderVersion();
     await store.unshare('work', 'teammate', secrets);
     expect(labels()).toEqual(['owner']);
     expect(read().version).toBe(2);
@@ -177,5 +199,56 @@ describe('who a vault is shared with', () => {
     expect(() => store.import(Buffer.from(JSON.stringify(bundle)), { as: 'unopenable' })).toThrow(
       /no way to be opened/
     );
+  });
+
+  it('remembers inside the vault that its lock is authenticated, and refuses a lock marked as older', async () => {
+    const { store, secrets, keyOf, owner, teammate, outsider, read, markAsOlderVersion, injectKey, labels } = await setup();
+    const opened = await store.open('work', secrets);
+    expect(await opened.lockFormat()).toBe(2);
+    await opened.discard();
+
+    // Marked as the older version, the lock would open with its slots taken on trust.
+    markAsOlderVersion();
+    injectKey();
+    const before = JSON.stringify(read());
+    expect(await codeOf(store.open('work', secrets))).toBe('corrupt');
+    await expect(store.open('work', secrets)).rejects.toThrow(/marked as an older version[\s\S]*changed by hand/);
+    // Taking a key away is refused for the same reason, before anyone is asked to confirm
+    // anything, and whatever is confirmed.
+    expect(await codeOf(store.unshare('work', 'teammate', secrets))).toBe('corrupt');
+    expect(
+      await codeOf(
+        store.unshare('work', 'teammate', {
+          ...secrets,
+          confirmedRecipients: [owner, teammate, outsider].map(keyOf),
+        })
+      )
+    ).toBe('corrupt');
+    expect(JSON.stringify(read())).toBe(before);
+    expect(labels()).toEqual(['owner', 'teammate', 'backup']);
+  });
+
+  it('carries what it remembers with it in a backup', async () => {
+    const { store, secrets } = await setup();
+    const bundle = JSON.parse(Buffer.from(store.export('work')).toString('utf8'));
+    delete bundle.lock.mac;
+    bundle.lock.version = 1;
+    store.import(Buffer.from(JSON.stringify(bundle)), { as: 'received' });
+    expect(await codeOf(store.open('received', secrets))).toBe('corrupt');
+  });
+
+  it('starts remembering when a lock from an older version is first tagged', async () => {
+    const { store, secrets, keyOf, owner, teammate, saveAsOlderVersion, markAsOlderVersion, read } = await setup();
+    await saveAsOlderVersion();
+
+    // an older lock opens, and nothing is recorded about it
+    const old = await store.open('work', secrets);
+    expect(await old.lockFormat()).toBe(0);
+    await old.discard();
+
+    await store.unshare('work', 'teammate', { ...secrets, confirmedRecipients: [keyOf(owner), keyOf(teammate)] });
+    expect(read().version).toBe(2);
+    markAsOlderVersion();
+    expect(await codeOf(store.open('work', secrets))).toBe('corrupt');
   });
 });

@@ -481,9 +481,13 @@ export class VaultStore {
     }
   }
 
+  /**
+   * Opens the vault file with what {@link unlock} resolved. When the lock it was resolved from is
+   * given, the lock is held to the format the vault remembers: see {@link holdToLockFormat}.
+   */
   async openUnlocked(
     name: string,
-    unlocked: Pick<Unlocked, 'secret' | 'kdf'>,
+    unlocked: Pick<Unlocked, 'secret' | 'kdf'> & { lock?: VaultLock | null },
     options: { drain?: boolean } = {}
   ): Promise<Vault> {
     const vault = await Vault.open({
@@ -493,10 +497,34 @@ export class VaultStore {
       kdf: unlocked.kdf,
       deriveKey: this.options.deriveKey,
     });
+    if (unlocked.lock) await this.holdToLockFormat(name, vault, unlocked.lock);
     if (options.drain !== false) {
       await this.drainDropbox(name, vault);
     }
     return vault;
+  }
+
+  /**
+   * A lock whose slots are authenticated says so with its version, and a lock file can be edited
+   * to claim the older version, whose slots are taken on trust. The vault itself remembers the
+   * newest lock format it was opened under, inside what the vault key encrypts, so nobody without
+   * that key can make it forget. A lock marked older than that is refused before anything is read
+   * from the vault or written to it. A lock of a newer format is recorded.
+   */
+  private async holdToLockFormat(name: string, vault: Vault, lock: VaultLock): Promise<void> {
+    try {
+      if (lock.version < (await vault.lockFormat())) {
+        throw new VaultStoreError(
+          `the lock of vault "${name}" is marked as an older version than the vault was last opened under: ` +
+            'its lock file was changed by hand. Restore a copy you trust before using it.',
+          'corrupt'
+        );
+      }
+      if (lockAuthenticated(lock)) await vault.recordLockFormat(lock.version);
+    } catch (error) {
+      await vault.discard();
+      throw error;
+    }
   }
 
   /** Opens the vault `name`. Only the personal vault is created by being opened. */
@@ -534,7 +562,7 @@ export class VaultStore {
     }
     const lock = createLock(name, [slot], key);
     mkdirSync(this.vaultsDir, { recursive: true });
-    const vault = await this.openUnlocked(name, { secret: key, kdf: VAULT_KEY_KDF });
+    const vault = await this.openUnlocked(name, { secret: key, kdf: VAULT_KEY_KDF, lock });
     await vault.lock();
     this.writeLock(lock);
     return this.describe(name);
@@ -554,6 +582,7 @@ export class VaultStore {
     const vault = await this.openUnlocked(name, unlocked);
     try {
       await vault.changePassphrase(key, VAULT_KEY_KDF);
+      await vault.recordLockFormat(lock.version);
     } finally {
       await vault.lock();
     }
@@ -593,19 +622,25 @@ export class VaultStore {
     }
     const slots = unlocked.lock.slots.filter((existing) => existing !== slot);
     if (!slots.length) throw new VaultStoreError('that is the only way this vault opens; add another first');
-    this.confirm(unlocked.lock, { ...unlocked.lock, slots }, secrets);
 
-    // a passphrase slot is sealed again under the new key, which takes the passphrase itself
-    let passphrase = unlocked.passphrase;
-    if (passphrase === undefined && slots.some((existing) => existing.type === 'passphrase')) {
-      passphrase = await this.passphrase(name, secrets);
-      await unlockWithPassphrase(unlocked.lock, passphrase);
-    }
-    const next = generateVaultKey();
-    const rotated = await rewrapLock({ ...unlocked.lock, slots }, next, { passphrase, kdf: secrets.kdf });
+    // Opened first: the lock is held to the format the vault remembers before anything in it is
+    // believed, the question of who to confirm included.
     const vault = await this.openUnlocked(name, unlocked);
+    let next: string;
+    let rotated: VaultLock;
     try {
+      this.confirm(unlocked.lock, { ...unlocked.lock, slots }, secrets);
+
+      // a passphrase slot is sealed again under the new key, which takes the passphrase itself
+      let passphrase = unlocked.passphrase;
+      if (passphrase === undefined && slots.some((existing) => existing.type === 'passphrase')) {
+        passphrase = await this.passphrase(name, secrets);
+        await unlockWithPassphrase(unlocked.lock, passphrase);
+      }
+      next = generateVaultKey();
+      rotated = await rewrapLock({ ...unlocked.lock, slots }, next, { passphrase, kdf: secrets.kdf });
       await vault.changePassphrase(next, VAULT_KEY_KDF);
+      await vault.recordLockFormat(rotated.version);
     } finally {
       await vault.lock();
     }

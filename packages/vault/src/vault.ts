@@ -79,6 +79,7 @@ const DB_KEY_INFO = 'dcrypt/db-values';
 const DB_KEY_SALT_META = 'db_key_salt';
 const VAULT_ID_META = 'vault_id';
 const UNSIGNED_POLICY_META = 'unsigned_drop_policy';
+const LOCK_FORMAT_META = 'lock_format';
 const SEAL_KEY_ID = 'seal';
 const VALID_UNSIGNED_POLICIES: ReadonlySet<string> = new Set<UnsignedDropPolicy>([
   'inbox',
@@ -1012,6 +1013,36 @@ export class Vault {
     }
     await this.save();
     return { version: 1, vault_id, vault_pub: pub, ...(name ? { name } : {}) };
+  }
+
+  /**
+   * The newest lock format this vault has been opened under, or 0 when none is recorded. It is
+   * kept inside the vault, where only a holder of the vault key can write, so it says what format
+   * the vault's lock must have whatever the lock file itself claims.
+   */
+  async lockFormat(): Promise<number> {
+    const result = await this.database.query<{ value: string }>(
+      'SELECT value FROM dcrypt_vault.meta WHERE key = $1',
+      [LOCK_FORMAT_META]
+    );
+    const recorded = Number(result.rows[0]?.value ?? 0);
+    return Number.isInteger(recorded) && recorded > 0 ? recorded : 0;
+  }
+
+  /**
+   * Records that the vault was opened under a lock of this format, and saves at once so the
+   * record is kept even when nothing else changes. A lower format never replaces a higher one.
+   */
+  async recordLockFormat(version: number): Promise<void> {
+    if (!Number.isInteger(version) || version < 1) throw new Error('a lock format is a positive whole number');
+    if ((await this.lockFormat()) >= version) return;
+    await this.mutate(
+      `INSERT INTO dcrypt_vault.meta (key, value) VALUES ($1, $2)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [LOCK_FORMAT_META, String(version)],
+      false
+    );
+    await this.save();
   }
 
   async getUnsignedDropPolicy(): Promise<UnsignedDropPolicy> {
