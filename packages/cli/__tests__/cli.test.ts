@@ -830,11 +830,18 @@ describe('secrets', () => {
       )
     ).toBe(0);
 
-    // the file as the release before this one wrote it: the same contents, no tag
+    // Marked as the older version with its values left in, the file is refused: a value is bound
+    // to the version it was written under.
     const saved = JSON.parse(readFileSync(vault, 'utf8'));
     delete saved.mac;
     writeFileSync(vault, JSON.stringify({ ...saved, dcrypt: 1 }, null, 2) + '\n');
+    expect(await run(`secrets get DATABASE_URL --file ${vault} --passphrase-file ${passphrase()}`)).toBe(EXIT.corrupt);
+
+    // The file as the release before this one wrote it: no tag, and a value written the older way.
+    writeFileSync(vault, JSON.stringify({ ...saved, dcrypt: 1, values: {} }, null, 2) + '\n');
+    expect(await run(`secrets set DATABASE_URL --in ${value} --file ${vault} --passphrase-file ${passphrase()}`)).toBe(0);
     const before = readFileSync(vault, 'utf8');
+    expect(JSON.parse(before).dcrypt).toBe(1);
 
     // it still reads, and a value can still be set without changing its format
     out = [];
