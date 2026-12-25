@@ -167,7 +167,7 @@ export const setValues = (
   const fileKey = unlock(vault, identity);
   try {
     const encrypted = Object.fromEntries(
-      Object.entries(values).map(([key, value]) => [key, encodeValue(fileKey, key, value)])
+      Object.entries(values).map(([key, value]) => [key, encodeValue(vault.dcrypt, fileKey, key, value)])
     );
     return normalize({ ...vault, values: { ...vault.values, ...encrypted } });
   } finally {
@@ -263,7 +263,7 @@ const rekey = (
       recipients: recipients.map(validateRecipient),
       keys: recipients.map((recipient) => wrapFileKey(fileKey, recipient.recipient)),
       values: Object.fromEntries(
-        Object.entries(plaintext).map(([key, value]) => [key, encodeValue(fileKey, key, value)])
+        Object.entries(plaintext).map(([key, value]) => [key, encodeValue(VAULT_VERSION, fileKey, key, value)])
       ),
     });
   } finally {
@@ -360,16 +360,41 @@ const assertRecipientsConfirmed = (
   }
 };
 
-/** Values are bound to their own name, so moving a ciphertext to another key fails to decrypt. */
-const encodeValue = (fileKey: Uint8Array, key: string, value: string): string =>
-  base64.encode(sealWithKey(fileKey, value, `dcrypt-secret:${key}`));
+/**
+ * What a value is bound to. Always its own name, so moving a ciphertext to another key fails to
+ * decrypt. From version 2 the file's version as well: the version decides whether the recipient
+ * list is checked, so a file must not be able to pass for an older one. The two forms never
+ * coincide, whatever the name.
+ */
+const valueContext = (version: number, key: string): string =>
+  version === UNAUTHENTICATED_VAULT_VERSION ? `dcrypt-secret:${key}` : `dcrypt-secret-v${VAULT_VERSION}:${key}`;
+
+const encodeValue = (version: number, fileKey: Uint8Array, key: string, value: string): string =>
+  base64.encode(sealWithKey(fileKey, value, valueContext(version, key)));
 
 const decodeValue = (vault: Vault, fileKey: Uint8Array, key: string): string => {
   const encoded = vault.values[key];
   if (encoded === undefined) throw new VaultError(`no such secret: ${key}`);
-  return new TextDecoder().decode(
-    openWithKey(fileKey, base64.decode(encoded), `dcrypt-secret:${key}`)
-  );
+  const sealed = base64.decode(encoded);
+  try {
+    return new TextDecoder().decode(openWithKey(fileKey, sealed, valueContext(vault.dcrypt, key)));
+  } catch (error) {
+    if (recipientsAuthenticated(vault) || !opensAs(VAULT_VERSION, fileKey, sealed, key)) throw error;
+    throw new RecipientsTamperedError(
+      'this vault holds values written by a newer version than the one it is marked as: its version ' +
+        'was changed by hand, which would skip the check of its recipient list. Restore a copy you trust ' +
+        'before using it.'
+    );
+  }
+};
+
+const opensAs = (version: number, fileKey: Uint8Array, sealed: Uint8Array, key: string): boolean => {
+  try {
+    openWithKey(fileKey, sealed, valueContext(version, key)).fill(0);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 const validateRecipient = (recipient: Recipient): Recipient => {

@@ -669,7 +669,7 @@ export class VaultStore {
       throw new VaultStoreError('that backup cannot become the personal vault; pick another name');
     }
     if (this.options.borrow?.(name)) throw new VaultStoreError(`lock vault "${name}" first`);
-    const lock = bundle ? { ...parseLock(JSON.stringify(bundle.lock)), name } : null;
+    const lock = bundle ? VaultStore.importedLock(parseLock(JSON.stringify(bundle.lock)), name) : null;
     const file = this.file(name);
     if (existsSync(file)) {
       if (!options.replace) throw new VaultStoreError(`vault "${name}" already exists`);
@@ -685,6 +685,17 @@ export class VaultStore {
     // Invalidate any cached write-only public target so drops never seal to the replaced vault's key
     rmSync(this.pubFile(name), { force: true });
     return this.describe(name);
+  }
+
+  /**
+   * The lock a backup carries, as it is kept here. A slot that points into another vault is never
+   * taken from a file: {@link export} leaves such slots out, a lock's tag does not cover them, and
+   * one that arrived from elsewhere would name a vault and an item on this computer.
+   */
+  private static importedLock(lock: VaultLock, name: string): VaultLock {
+    const slots = lock.slots.filter((slot) => slot.type !== 'vault');
+    if (!slots.length) throw new VaultStoreError('that backup has no way to be opened', 'corrupt');
+    return { ...lock, name, slots };
   }
 
   /** Removes a vault from this computer. Its key item in another vault, if any, is left alone. */

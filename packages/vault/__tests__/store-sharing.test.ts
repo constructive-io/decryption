@@ -159,4 +159,23 @@ describe('who a vault is shared with', () => {
     expect(saved.version).toBe(2);
     expect(saved.mac).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it('takes no slot that points into another vault from a backup someone sent', async () => {
+    const { store, secrets } = await setup();
+    const bundle = JSON.parse(Buffer.from(store.export('work')).toString('utf8'));
+    bundle.lock.slots.push({ type: 'vault', vault: 'personal', item: 'an item on this computer' });
+    store.import(Buffer.from(JSON.stringify(bundle)), { as: 'received' });
+
+    const kept = JSON.parse(readFileSync(store.lockFile('received'), 'utf8')) as VaultLock;
+    expect(kept.slots.map((slot) => slot.type)).toEqual(['recipient', 'recipient']);
+    expect(store.describe('received').follows).toEqual([]);
+    // the tag does not cover such slots, so the lock still opens
+    const vault = await store.open('received', secrets);
+    await vault.lock();
+
+    bundle.lock.slots = [{ type: 'vault', vault: 'personal', item: 'an item on this computer' }];
+    expect(() => store.import(Buffer.from(JSON.stringify(bundle)), { as: 'unopenable' })).toThrow(
+      /no way to be opened/
+    );
+  });
 });

@@ -96,7 +96,9 @@ the underlying credentials too — anything a departing teammate already read is
   cannot add, remove or relabel a recipient without the file refusing to open, so a rekey never
   hands the new file key to a recipient who was added by hand.
 - Each value is XChaCha20-Poly1305 with the secret's own name as associated data, so a ciphertext
-  copied to a different key fails to decrypt instead of silently succeeding.
+  copied to a different key fails to decrypt instead of silently succeeding. From version 2 the
+  associated data names the file's version as well (`dcrypt-secret-v2:<name>`), so a file cannot
+  be marked as an older version, which has no `mac` to check, and still open its values.
 - Recipients, stanzas and secret names are sorted, and the file ends with a newline — serializing
   the same logical vault twice gives identical bytes, which keeps diffs minimal.
 - Secret **names are not encrypted**. That is deliberate: it is what makes reviews useful. Do not

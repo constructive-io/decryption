@@ -1,3 +1,5 @@
+import { base64 } from '@decryption/base';
+import { sealWithKey } from '@decryption/core';
 import { generateFileKey, identityFromPrivateKey, recipientToString, wrapFileKey } from '@decryption/keys';
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -49,6 +51,21 @@ const withInjectedRecipient = (vault: Vault): Vault => ({
   recipients: [...vault.recipients, asRecipient(outsider, 'ci')],
   keys: [...vault.keys, wrapFileKey(generateFileKey(), outsider.publicKey)],
 });
+
+/**
+ * A version 1 file built here from the format's description: no tag, and each value bound to its
+ * name alone.
+ */
+const version1For = (who: Array<typeof owner>): Vault => {
+  const fileKey = generateFileKey();
+  return {
+    dcrypt: 1,
+    name: 'staging',
+    recipients: who.map((one, index) => asRecipient(one, index === 0 ? 'owner' : `member-${index}`)),
+    keys: who.map((one) => wrapFileKey(fileKey, one.publicKey)),
+    values: { API_TOKEN: base64.encode(sealWithKey(fileKey, 'example-token', 'dcrypt-secret:API_TOKEN')) },
+  };
+};
 
 const version1 = (): Vault =>
   parseVault(readFileSync(join(__dirname, '__fixtures__', 'vault-v1.json'), 'utf8'));
@@ -185,11 +202,7 @@ describe('a vault written before recipients were authenticated', () => {
     const alone = removeRecipient(version1(), owner, 'teammate');
     expect(alone.dcrypt).toBe(VAULT_VERSION);
     expect(alone.recipients.map((r) => r.label)).toEqual(['owner']);
-    const grown = addRecipient(
-      { ...alone, dcrypt: 1, mac: undefined },
-      owner,
-      asRecipient(identity(7), 'new')
-    );
+    const grown = addRecipient(version1For([owner]), owner, asRecipient(identity(7), 'new'));
     expect(grown.dcrypt).toBe(VAULT_VERSION);
     expect(getValue(grown, identity(7), 'API_TOKEN')).toBe('example-token');
   });
@@ -220,14 +233,44 @@ describe('a vault written before recipients were authenticated', () => {
     expect(() => removeRecipient(tampered, owner, 'teammate')).toThrow(/ci {2}dcrypt1/);
   });
 
-  it('gains nothing from being made to look old: the same confirmation is asked for', () => {
+  it('cannot be made to look old: its values no longer open', () => {
+    // Marking a file as version 1 would skip the check of its recipient list. Its values are
+    // bound to the version they were written under, so the relabelled file is refused outright.
     const current = shared();
-    const downgraded = withInjectedRecipient({ ...current, dcrypt: 1, mac: undefined });
-    expect(() => rotateFileKey(parseVault(serializeVault(downgraded)), owner)).toThrow(
-      UnconfirmedRecipientsError
+    const downgraded = parseVault(
+      serializeVault(withInjectedRecipient({ ...current, dcrypt: 1, mac: undefined }))
     );
+    expect(() => getValue(downgraded, owner, 'API_TOKEN')).toThrow(RecipientsTamperedError);
+    expect(() => getValue(downgraded, owner, 'API_TOKEN')).toThrow(/its version was changed by hand/);
+    expect(() => rotateFileKey(downgraded, owner)).toThrow(RecipientsTamperedError);
+    const confirmedRecipients = downgraded.recipients.map(({ recipient }) => recipient);
+    expect(() => rotateFileKey(downgraded, owner, { confirmedRecipients })).toThrow(RecipientsTamperedError);
+    expect(() => removeRecipient(downgraded, owner, 'teammate', { confirmedRecipients })).toThrow(
+      RecipientsTamperedError
+    );
+    // a tag left on a file marked as version 1 is refused when the file is read
     expect(() => parseVault(JSON.stringify({ ...JSON.parse(serializeVault(current)), dcrypt: 1 }))).toThrow(
       /does not carry a recipient tag/
     );
+  });
+
+  it('with every value taken out as well, is asked for the same confirmation as any old file', () => {
+    // With no value left there is nothing that says which version wrote the file. Whoever empties
+    // it gains no key by that, and a rekey still names every key it would go to.
+    const emptied = withInjectedRecipient({ ...shared(), dcrypt: 1, mac: undefined, values: {} });
+    expect(() => rotateFileKey(parseVault(serializeVault(emptied)), owner)).toThrow(/ci {2}dcrypt1/);
+    expect(() => rotateFileKey(parseVault(serializeVault(emptied)), owner)).toThrow(UnconfirmedRecipientsError);
+  });
+
+  it('binds a value to its version whatever the value is called', () => {
+    // a name chosen to look like the newer form does not make an old value pass for a new one
+    const odd = setValues(version1For([owner]), owner, { 'v2:API_TOKEN': 'old' });
+    expect(odd.dcrypt).toBe(1);
+    expect(getValue(odd, owner, 'v2:API_TOKEN')).toBe('old');
+    const current = setValues(createVault({ name: 'staging', recipients: [asRecipient(owner, 'owner')] }), owner, {
+      API_TOKEN: 'new',
+    });
+    const moved: Vault = { ...current, dcrypt: 1, mac: undefined, values: { 'v2:API_TOKEN': current.values.API_TOKEN } };
+    expect(() => getValue(moved, owner, 'v2:API_TOKEN')).toThrow();
   });
 });
