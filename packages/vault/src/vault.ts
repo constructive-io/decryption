@@ -562,8 +562,13 @@ export class Vault {
     await this.mutate('UPDATE dcrypt_vault.items SET deleted_at = NULL WHERE id = $1', [id]);
   }
 
-  async deleteItemForever(id: string): Promise<void> {
-    await this.mutate('DELETE FROM dcrypt_vault.items WHERE id = $1', [id]);
+  async deleteItemForever(id: string, { onlyTrashed = false } = {}): Promise<void> {
+    const condition = onlyTrashed ? ' AND deleted_at IS NOT NULL' : '';
+    const result = await this.mutate(
+      `DELETE FROM dcrypt_vault.items WHERE id = $1${condition}`,
+      [id]
+    );
+    if (onlyTrashed && !result.affectedRows) throw new Error('This item is no longer in the trash.');
   }
 
   async searchItems(query: string): Promise<VaultItem[]> {

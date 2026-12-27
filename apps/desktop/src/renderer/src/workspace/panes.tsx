@@ -23,7 +23,15 @@ export const VaultPane = ({ focused }: PaneProps) => (
 
 const VaultItems = ({ focused, loginsOnly }: { focused: boolean; loginsOnly: boolean }) => {
   const store = useWorkspaceStore();
-  const { active, interactive, openItem, openItemRevision, viewItem } = useDecryptionApp();
+  const {
+    active,
+    interactive,
+    notifyVaultChanged,
+    openItem,
+    openItemRevision,
+    vaultRevision,
+    viewItem
+  } = useDecryptionApp();
   const initialItemId =
     openItem && (openItem.kind === 'login') === loginsOnly ? openItem.id : undefined;
   return (
@@ -31,6 +39,8 @@ const VaultItems = ({ focused, loginsOnly }: { focused: boolean; loginsOnly: boo
       key={`${active}:${initialItemId ? openItemRevision : ''}`}
       focused={focused && interactive}
       vaultName={active}
+      vaultRevision={vaultRevision}
+      onVaultChanged={notifyVaultChanged}
       loginsOnly={loginsOnly}
       initialItemId={initialItemId}
       onOpenItem={viewItem}
@@ -41,10 +51,12 @@ const VaultItems = ({ focused, loginsOnly }: { focused: boolean; loginsOnly: boo
 
 export const CodesPane = ({ onNavigate }: { onNavigate?: () => void }) => {
   const store = useWorkspaceStore();
-  const { active, viewItem } = useDecryptionApp();
+  const { active, notifyVaultChanged, vaultRevision, viewItem } = useDecryptionApp();
   return (
     <TotpScreen
       key={active}
+      vaultRevision={vaultRevision}
+      onVaultChanged={notifyVaultChanged}
       onOpenItem={(item) => {
         viewItem(item);
         onNavigate?.();

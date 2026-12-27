@@ -24,6 +24,8 @@ export const VaultScreen = ({
   focused,
   loginsOnly,
   vaultName,
+  vaultRevision,
+  onVaultChanged,
   initialItemId,
   onOpenItem,
   onViewCodes
@@ -31,6 +33,8 @@ export const VaultScreen = ({
   focused: boolean;
   loginsOnly: boolean;
   vaultName: string;
+  vaultRevision: number;
+  onVaultChanged: () => void;
   initialItemId?: string;
   onOpenItem: (item: VaultItem) => void;
   onViewCodes: () => void;
@@ -80,7 +84,7 @@ export const VaultScreen = ({
     return () => {
       latestRequest.current += 1;
     };
-  }, [refresh]);
+  }, [refresh, vaultRevision]);
 
   useEffect(() => {
     if (!dcrypt.onSealedAbsorbed) return;
@@ -110,9 +114,14 @@ export const VaultScreen = ({
   }, [focused]);
 
   const restore = async (item: VaultItem) => {
-    await dcrypt.items.restore(item.id);
+    try {
+      await dcrypt.items.restore(item.id);
+    } catch (err) {
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Restored "${item.title}"`);
-    await refresh();
+    onVaultChanged();
   };
 
   const destroy = async (item: VaultItem) => {
@@ -120,10 +129,11 @@ export const VaultScreen = ({
       await dcrypt.items.destroy(item.id);
     } catch (err) {
       toast.error(errorText(err));
+      void refresh();
       return;
     }
     toast.success(`Deleted "${item.title}" permanently`);
-    await refresh();
+    onVaultChanged();
   };
 
   return (
@@ -304,8 +314,8 @@ export const VaultScreen = ({
             <ItemDetail
               key={selected.id}
               item={selected}
-              onChanged={() => void refresh()}
-              onDeleted={() => void refresh()}
+              onChanged={onVaultChanged}
+              onDeleted={onVaultChanged}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -313,7 +323,12 @@ export const VaultScreen = ({
             </div>
           )}
         </ResizablePanel>
-        <NewItemDialog open={showNew} onOpenChange={setShowNew} onCreated={onOpenItem} />
+        <NewItemDialog
+          open={showNew}
+          onOpenChange={setShowNew}
+          onCreated={onOpenItem}
+          onVaultChanged={onVaultChanged}
+        />
       </ResizablePanelGroup>
     </div>
   );

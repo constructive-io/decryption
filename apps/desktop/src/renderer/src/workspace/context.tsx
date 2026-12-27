@@ -11,6 +11,8 @@ type DecryptionApp = {
   vaults: VaultInfo[];
   active: string;
   refreshVaults: () => void;
+  vaultRevision: number;
+  notifyVaultChanged: () => void;
   showVault: (name: string) => Promise<void>;
   lock: () => void;
   openItem: VaultItem | null;
@@ -34,6 +36,8 @@ export const DecryptionAppProvider = ({
 }) => {
   const store = useWorkspaceStore();
   const [vaults, setVaults] = useState<VaultInfo[]>([]);
+  const [vaultRevision, setVaultRevision] = useState(0);
+  const notifyVaultChanged = useCallback(() => setVaultRevision((revision) => revision + 1), []);
   const [itemRequest, setItemRequest] = useState<{
     item: VaultItem;
     vault: string;
@@ -76,6 +80,8 @@ export const DecryptionAppProvider = ({
         vaults,
         active,
         refreshVaults,
+        vaultRevision,
+        notifyVaultChanged,
         showVault,
         lock,
         openItem: currentRequest?.item ?? null,

@@ -20,7 +20,7 @@ import { Input } from '@constructive-io/ui/input';
 import { Label } from '@constructive-io/ui/label';
 import { Progress } from '@constructive-io/ui/progress';
 import { ArrowRight, Copy, FileUp, Plus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { TotpEntry, VaultItem } from '../../../shared/api';
@@ -31,10 +31,14 @@ import { copyWithTimeout, dcrypt } from '../lib/ipc';
 
 export const TotpScreen = ({
   onOpenItem,
-  onViewLogins
+  onVaultChanged,
+  onViewLogins,
+  vaultRevision
 }: {
   onOpenItem: (item: VaultItem) => void;
+  onVaultChanged: () => void;
   onViewLogins: () => void;
+  vaultRevision: number;
 }) => {
   const [entries, setEntries] = useState<TotpEntry[]>([]);
   const [showImport, setShowImport] = useState(false);
@@ -49,19 +53,16 @@ export const TotpScreen = ({
   const [period, setPeriod] = useState('30');
   const icons = useBrandIcons(entries.map((entry) => entry.item.title));
 
-  const refresh = useCallback(async () => {
-    try {
-      setEntries(await dcrypt.totp.list());
-    } catch {
-      // vault locked mid-refresh
-    }
-  }, []);
-
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      await refresh();
+      try {
+        const next = await dcrypt.totp.list();
+        if (!stopped) setEntries(next);
+      } catch {
+        // vault locked mid-refresh
+      }
       if (!stopped) timer = setTimeout(() => void tick(), 1000);
     };
     void tick();
@@ -69,17 +70,17 @@ export const TotpScreen = ({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [refresh]);
+  }, [vaultRevision]);
 
   const importUri = async () => {
     setBusy(true);
     try {
       const item = await dcrypt.totp.importUri(uri.trim());
+      onVaultChanged();
       toast.success(`Imported "${item.title}"`);
       setImportedCount(1);
       setUri('');
       setShowImport(false);
-      await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -99,13 +100,13 @@ export const TotpScreen = ({
           algorithm: 'SHA1'
         })
       );
+      onVaultChanged();
       toast.success(`Added "${name.trim()}"`);
       setName('');
       setSecret('');
       setDigits('6');
       setPeriod('30');
       setShowAdd(false);
-      await refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -128,6 +129,7 @@ export const TotpScreen = ({
         }
       }
       if (imported) {
+        onVaultChanged();
         setImportedCount(imported);
         toast.success(
           `Imported ${imported} one-time code${imported === 1 ? '' : 's'}. No passwords were imported.`
@@ -137,7 +139,6 @@ export const TotpScreen = ({
         toast.info('This file contains no one-time codes. Nothing was imported.');
       }
       for (const failure of failures) toast.error(failure);
-      await refresh();
     } catch {
       toast.error(
         'Could not import this authenticator file. Use a JSON array of code names and setup keys or otpauth links. Password-manager exports are not supported here.'

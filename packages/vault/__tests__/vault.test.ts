@@ -126,6 +126,24 @@ describe('Vault', () => {
     await vault.lock();
   });
 
+  it('only deletes an item from Trash if it has not already been restored', async () => {
+    const file = path.join(dir, 'stale-trash.dcrypt');
+    const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });
+    const item = await vault.createItem('login', 'Restorable login');
+    const options = { onlyTrashed: true };
+    await vault.trashItem(item.id);
+    await vault.restoreItem(item.id);
+
+    await expect(vault.deleteItemForever(item.id, options)).rejects.toThrow('no longer in the trash');
+    expect((await vault.getItem(item.id))?.id).toBe(item.id);
+
+    await vault.trashItem(item.id);
+    await vault.deleteItemForever(item.id, options);
+    expect(await vault.getItem(item.id)).toBeNull();
+    await expect(vault.deleteItemForever(item.id, options)).rejects.toThrow('no longer in the trash');
+    await vault.lock();
+  });
+
   it('changes the passphrase and re-encrypts values', async () => {
     const file = path.join(dir, 'rotate.dcrypt');
     const vault = await Vault.open({ file, passphrase: PASSPHRASE, modulePath: MODULE_PATH, kdf: FAST });

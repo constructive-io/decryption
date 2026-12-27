@@ -141,6 +141,7 @@ export const ItemDetail = ({
       await dcrypt.totp.attach(item.id, codeKey);
       setCodeKey(null);
       toast.success('One-time code added');
+      onChanged();
       await refresh();
     } catch (err) {
       toast.error(errorText(err));
@@ -183,6 +184,7 @@ export const ItemDetail = ({
       return;
     }
     toast.success(`Updated ${field.name}`);
+    onChanged();
     await refresh();
   };
 
@@ -195,14 +197,17 @@ export const ItemDetail = ({
       return;
     }
     toast.success(`Removed ${field.name}`);
+    onChanged();
     await refresh();
   };
 
   const saveTitle = async () => {
     const next = title?.trim();
-    if (next && next !== item.title) await dcrypt.items.rename(item.id, next);
+    if (next && next !== item.title) {
+      await dcrypt.items.rename(item.id, next);
+      onChanged();
+    }
     setTitle(null);
-    onChanged();
   };
 
   const addField = async () => {
@@ -210,6 +215,7 @@ export const ItemDetail = ({
     await dcrypt.fields.set(item.id, newFieldName.trim(), 'text', newFieldValue);
     setNewFieldName('');
     setNewFieldValue('');
+    onChanged();
     await refresh();
   };
 
@@ -217,6 +223,7 @@ export const ItemDetail = ({
     if (!newTag.trim()) return;
     await dcrypt.organize.tag(item.id, newTag.trim());
     setNewTag('');
+    onChanged();
     await refresh();
   };
 
@@ -296,7 +303,12 @@ export const ItemDetail = ({
               <Badge key={tag.id} variant="outline" className="gap-1">
                 {tag.name}
                 <button
-                  onClick={() => void dcrypt.organize.untag(item.id, tag.name).then(refresh)}
+                  onClick={() => {
+                    void dcrypt.organize.untag(item.id, tag.name).then(() => {
+                      onChanged();
+                      return refresh();
+                    });
+                  }}
                   aria-label={`Remove tag ${tag.name}`}
                 >
                   <X className="size-3" />
