@@ -20,7 +20,7 @@ import { Input } from '@constructive-io/ui/input';
 import { Label } from '@constructive-io/ui/label';
 import { Progress } from '@constructive-io/ui/progress';
 import { ArrowRight, Copy, FileUp, Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { TotpEntry, VaultItem } from '../../../shared/api';
@@ -30,11 +30,13 @@ import { BrandGlyph, useBrandIcons } from '../components/BrandGlyph';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
 
 export const TotpScreen = ({
+  holdDialog,
   onOpenItem,
   onVaultChanged,
   onViewLogins,
   vaultRevision
 }: {
+  holdDialog?: () => () => void;
   onOpenItem: (item: VaultItem) => void;
   onVaultChanged: () => void;
   onViewLogins: () => void;
@@ -52,6 +54,11 @@ export const TotpScreen = ({
   const [digits, setDigits] = useState('6');
   const [period, setPeriod] = useState('30');
   const icons = useBrandIcons(entries.map((entry) => entry.item.title));
+  const dialogOpen = showAdd || showImport;
+
+  useLayoutEffect(() => {
+    if (dialogOpen) return holdDialog?.();
+  }, [dialogOpen, holdDialog]);
 
   useEffect(() => {
     let stopped = false;

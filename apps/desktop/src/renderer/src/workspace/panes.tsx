@@ -15,6 +15,7 @@ import { TotpScreen } from '../screens/TotpScreen';
 import { VaultScreen } from '../screens/VaultScreen';
 import { VaultsScreen } from '../screens/VaultsScreen';
 import { useDecryptionApp } from './context';
+import { protectFloatingDialog } from './floating-dialog';
 
 export const LoginsPane = ({ focused }: PaneProps) => <VaultItems focused={focused} loginsOnly />;
 export const VaultPane = ({ focused }: PaneProps) => (
@@ -49,12 +50,19 @@ const VaultItems = ({ focused, loginsOnly }: { focused: boolean; loginsOnly: boo
   );
 };
 
-export const CodesPane = ({ onNavigate }: { onNavigate?: () => void }) => {
+export const CodesPane = ({
+  onNavigate,
+  holdDialog
+}: {
+  onNavigate?: () => void;
+  holdDialog?: () => () => void;
+}) => {
   const store = useWorkspaceStore();
   const { active, notifyVaultChanged, vaultRevision, viewItem } = useDecryptionApp();
   return (
     <TotpScreen
       key={active}
+      holdDialog={holdDialog}
       vaultRevision={vaultRevision}
       onVaultChanged={notifyVaultChanged}
       onOpenItem={(item) => {
@@ -82,6 +90,7 @@ export const AccountsPane = () => {
 export const ToolbarPane = ({ store }: PaneProps) => {
   const { active, interactive, vaults, showVault, lock } = useDecryptionApp();
   const [floating] = useState(() => createFloatingWindowStore());
+  const [dialogProtection] = useState(() => protectFloatingDialog(floating));
   const trigger = useRef<HTMLButtonElement>(null);
   const { dockedPaneId, dockToWorkspace, undockFromWorkspace } = useWorkspaceFloatingPane(
     floating,
@@ -132,14 +141,14 @@ export const ToolbarPane = ({ store }: PaneProps) => {
       </Button>
       {interactive && (
         <FloatingWindow
-          store={floating}
+          store={dialogProtection.store}
           title="One-time codes"
           icon={Timer}
           anchorRef={trigger}
           onDock={dock}
           className="h-[min(26rem,calc(100dvh-5rem))] min-h-32 min-w-64 max-w-[calc(100dvw-2rem)] resize"
         >
-          <CodesPane onNavigate={floating.closePopover} />
+          <CodesPane onNavigate={floating.closePopover} holdDialog={dialogProtection.holdDialog} />
         </FloatingWindow>
       )}
     </header>
