@@ -21,12 +21,14 @@ import { errorText } from '../lib/passphrase-prompt';
 type Filter = 'all' | 'favorites' | 'trash';
 
 export const VaultScreen = ({
+  focused,
   loginsOnly,
   vaultName,
   initialItemId,
   onOpenItem,
   onViewCodes
 }: {
+  focused: boolean;
   loginsOnly: boolean;
   vaultName: string;
   initialItemId?: string;
@@ -95,6 +97,7 @@ export const VaultScreen = ({
   }, [vaultName, refresh]);
 
   useEffect(() => {
+    if (!focused) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
@@ -104,7 +107,7 @@ export const VaultScreen = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [focused]);
 
   const restore = async (item: VaultItem) => {
     await dcrypt.items.restore(item.id);
@@ -133,8 +136,8 @@ export const VaultScreen = ({
             : 'Logins, notes, cards, keys and standalone one-time codes in this vault.'}
         </p>
       </div>
-      <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel defaultSize={35} minSize={25}>
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel defaultSize="35%" minSize="25%">
           <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 border-b p-3">
               <div className="relative min-w-0 flex-1">
@@ -296,7 +299,7 @@ export const VaultScreen = ({
           </div>
         </ResizablePanel>
         <ResizableHandle withHandle />
-        <ResizablePanel defaultSize={65}>
+        <ResizablePanel defaultSize="65%">
           {selected ? (
             <ItemDetail
               key={selected.id}

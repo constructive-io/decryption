@@ -2,6 +2,7 @@
 
 /* Tailwind does not scan node_modules by default — pick up the classes the ui components use. */
 @source "../../../node_modules/@constructive-io/ui/dist";
+@source "../../../node_modules/@constructive-workspace/chrome/src";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -17,18 +18,33 @@
   --popover-foreground: oklch(0.265 0.012 265);
   --primary: var(--brand-blue);
   --primary-foreground: oklch(0.16 0.01 245);
+  --primary-strong: oklch(0.54 0.1758 245.843);
+  --primary-strong-foreground: white;
+  --icon-accent: var(--primary-strong);
   --secondary: oklch(0.94 0 0);
   --secondary-foreground: oklch(0.265 0.012 265);
   --muted: oklch(0.975 0 0);
   --muted-foreground: oklch(0.5 0.013 265);
   --accent: oklch(0.955 0 0);
   --accent-foreground: oklch(0.265 0.012 265);
+  --accent-subtle: oklch(0 0 0 / 0.051);
+  --accent-subtle-hover: oklch(0 0 0 / 0.078);
   --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.86 0 0);
   --input: oklch(0.86 0 0);
   --ring: var(--brand-blue);
+  --sidebar: oklch(0.976 0 0);
+  --sidebar-foreground: oklch(0.36 0 0);
+  --sidebar-primary: var(--brand-blue);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: oklch(0.94 0 0);
+  --sidebar-ring: var(--brand-blue);
+  --elevation-float: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px -6px rgb(0 0 0 / 0.1);
   --radius: 0.375rem;
+  color-scheme: light;
 }
 
 .dark {
@@ -46,12 +62,24 @@
   --muted-foreground: oklch(0.72 0.011 245);
   --accent: oklch(0.33 0.014 245);
   --accent-foreground: oklch(0.965 0.005 245);
+  --accent-subtle: oklch(1 0 0 / 0.059);
+  --accent-subtle-hover: oklch(1 0 0 / 0.09);
   --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.34 0.015 245);
   --input: oklch(0.34 0.015 245);
   --ring: var(--brand-blue);
+  --sidebar: var(--background);
+  --sidebar-foreground: oklch(0.87 0.005 245);
+  --sidebar-primary: var(--brand-blue);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: oklch(0.285 0.013 245);
+  --sidebar-ring: var(--brand-blue);
+  --elevation-float: 0 0 #0000;
   --radius: 0.375rem;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -63,12 +91,16 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-strong-foreground: var(--primary-strong-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-accent-subtle-hover: var(--accent-subtle-hover);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -78,6 +110,8 @@
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 6px);
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(14 / 11);
 }
 
 @layer base {
@@ -87,6 +121,23 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.drag-region [data-no-drag],
+.drag-region button,
+.drag-region input,
+.drag-region a,
+.drag-region select {
+  -webkit-app-region: no-drag;
+}
+
+body:has([data-dcrypt-closing]) #portal-root {
+  display: none;
 }
 
 @keyframes dcrypt-door-open-left {
