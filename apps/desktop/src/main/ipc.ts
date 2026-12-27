@@ -182,7 +182,7 @@ export const registerIpc = (service: VaultService, agents: AgentService): void =
     service.scheduleSave();
   });
   handle(CHANNELS.itemsDestroy, async (id: string) => {
-    await (await vaultFreeOf(assertString(id))).deleteItemForever(id);
+    await (await vaultFreeOf(assertString(id))).deleteItemForever(id, { onlyTrashed: true });
     service.scheduleSave();
   });
   handle(CHANNELS.itemsSearch, (query: string) => service.current().searchItems(assertString(query)));

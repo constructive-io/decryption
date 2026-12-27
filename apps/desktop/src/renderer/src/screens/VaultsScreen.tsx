@@ -65,8 +65,7 @@ export const describeUnlock = (vault: VaultInfo): string =>
 
 const BREAK_GLASS = 'break-glass';
 
-export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
-  const [vaults, setVaults] = useState<VaultInfo[]>([]);
+export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onChanged: () => void }) => {
   const [identity, setIdentity] = useState<IdentityStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState('');
@@ -90,10 +89,8 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
         : '';
 
   const refresh = useCallback(async () => {
-    setVaults(await dcrypt.vaults.list());
     setIdentity(await dcrypt.identity.status());
-    onChanged();
-  }, [onChanged]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -105,6 +102,7 @@ export const VaultsScreen = ({ onChanged }: { onChanged: () => void }) => {
     await attempt(async (typed) => {
       await run(typed);
       if (done) toast.success(done);
+      onChanged();
       await refresh();
     });
     setBusy(false);

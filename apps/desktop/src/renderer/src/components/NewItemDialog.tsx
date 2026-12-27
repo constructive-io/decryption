@@ -29,11 +29,13 @@ import { PasswordGenerator } from './PasswordGenerator';
 export const NewItemDialog = ({
   open,
   onOpenChange,
-  onCreated
+  onCreated,
+  onVaultChanged
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: (item: VaultItem) => void;
+  onVaultChanged: () => void;
 }) => {
   const [kind, setKind] = useState<ItemKind>('login');
   const [title, setTitle] = useState('');
@@ -56,10 +58,12 @@ export const NewItemDialog = ({
   const create = async () => {
     if (!title.trim()) return;
     setBusy(true);
+    let created = false;
     try {
       // checked before anything is saved, so a mistyped key does not leave half a login behind
       if (kind === 'login' && seed.trim()) parseTotpInput(seed);
       const item = await dcrypt.items.create(kind, title.trim());
+      created = true;
       if (kind === 'login') {
         if (username) await dcrypt.fields.set(item.id, 'username', 'username', username, false);
         if (password) await dcrypt.fields.set(item.id, 'password', 'password', password);
@@ -84,6 +88,7 @@ export const NewItemDialog = ({
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
+      if (created) onVaultChanged();
       setBusy(false);
     }
   };

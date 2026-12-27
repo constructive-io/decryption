@@ -21,14 +21,20 @@ import { errorText } from '../lib/passphrase-prompt';
 type Filter = 'all' | 'favorites' | 'trash';
 
 export const VaultScreen = ({
+  focused,
   loginsOnly,
   vaultName,
+  vaultRevision,
+  onVaultChanged,
   initialItemId,
   onOpenItem,
   onViewCodes
 }: {
+  focused: boolean;
   loginsOnly: boolean;
   vaultName: string;
+  vaultRevision: number;
+  onVaultChanged: () => void;
   initialItemId?: string;
   onOpenItem: (item: VaultItem) => void;
   onViewCodes: () => void;
@@ -78,7 +84,7 @@ export const VaultScreen = ({
     return () => {
       latestRequest.current += 1;
     };
-  }, [refresh]);
+  }, [refresh, vaultRevision]);
 
   useEffect(() => {
     if (!dcrypt.onSealedAbsorbed) return;
@@ -95,6 +101,7 @@ export const VaultScreen = ({
   }, [vaultName, refresh]);
 
   useEffect(() => {
+    if (!focused) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
         event.preventDefault();
@@ -104,12 +111,17 @@ export const VaultScreen = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [focused]);
 
   const restore = async (item: VaultItem) => {
-    await dcrypt.items.restore(item.id);
+    try {
+      await dcrypt.items.restore(item.id);
+    } catch (err) {
+      toast.error(errorText(err));
+      return;
+    }
     toast.success(`Restored "${item.title}"`);
-    await refresh();
+    onVaultChanged();
   };
 
   const destroy = async (item: VaultItem) => {
@@ -117,10 +129,11 @@ export const VaultScreen = ({
       await dcrypt.items.destroy(item.id);
     } catch (err) {
       toast.error(errorText(err));
+      void refresh();
       return;
     }
     toast.success(`Deleted "${item.title}" permanently`);
-    await refresh();
+    onVaultChanged();
   };
 
   return (
@@ -133,8 +146,8 @@ export const VaultScreen = ({
             : 'Logins, notes, cards, keys and standalone one-time codes in this vault.'}
         </p>
       </div>
-      <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel defaultSize={35} minSize={25}>
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel defaultSize="35%" minSize="25%">
           <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 border-b p-3">
               <div className="relative min-w-0 flex-1">
@@ -296,13 +309,13 @@ export const VaultScreen = ({
           </div>
         </ResizablePanel>
         <ResizableHandle withHandle />
-        <ResizablePanel defaultSize={65}>
+        <ResizablePanel defaultSize="65%">
           {selected ? (
             <ItemDetail
               key={selected.id}
               item={selected}
-              onChanged={() => void refresh()}
-              onDeleted={() => void refresh()}
+              onChanged={onVaultChanged}
+              onDeleted={onVaultChanged}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -310,7 +323,12 @@ export const VaultScreen = ({
             </div>
           )}
         </ResizablePanel>
-        <NewItemDialog open={showNew} onOpenChange={setShowNew} onCreated={onOpenItem} />
+        <NewItemDialog
+          open={showNew}
+          onOpenChange={setShowNew}
+          onCreated={onOpenItem}
+          onVaultChanged={onVaultChanged}
+        />
       </ResizablePanelGroup>
     </div>
   );

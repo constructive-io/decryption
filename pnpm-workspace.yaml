@@ -3,6 +3,9 @@ packages:
   - 'pgpm-modules/*'
   - 'apps/*'
 
+overrides:
+  '@constructive-workspace/chrome>@constructive-workspace/core': 'github:constructive-io/constructive-workspace-starter#bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a&path:/packages/workspace'
+
 # Managed by pnpm-policy — run `pnpm-policy generate` after editing pnpm-policy.yaml.
 
 # A third-party release must be 2d old before it can be installed.

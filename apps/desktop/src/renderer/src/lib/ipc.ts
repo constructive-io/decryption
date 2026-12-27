@@ -13,7 +13,7 @@ declare global {
   }
 }
 
-export const dcrypt: RendererApi = window.dcrypt;
+export const dcrypt: RendererApi = globalThis.window?.dcrypt;
 
 /**
  * Copy to clipboard and clear it after a timeout so secrets don't linger. The
