@@ -1,3 +1,4 @@
+import { PortalRoot } from '@constructive-io/ui/portal';
 import { Toaster } from '@constructive-io/ui/sonner';
 import { TooltipProvider } from '@constructive-io/ui/tooltip';
 import { createChrome } from '@constructive-workspace/chrome';
@@ -7,6 +8,7 @@ import { Workspace, WorkspaceProvider } from '@constructive-workspace/core/react
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
+import { version } from '../../../package.json';
 import { type DoorState, VaultDoors } from './components/VaultDoors';
 import { dcrypt } from './lib/ipc';
 import { errorText } from './lib/passphrase-prompt';
@@ -14,6 +16,7 @@ import { useThemeMode } from './lib/theme-context';
 import { UnlockScreen } from './screens/UnlockScreen';
 import { DecryptionAppProvider } from './workspace/context';
 import { decryptionExtension } from './workspace/extension';
+import { openAsTabs } from './workspace/tabbed-open';
 
 type Phase = 'locked' | 'opening' | 'unlocked' | 'closing';
 
@@ -27,12 +30,14 @@ const UnlockedWorkspace = ({
   onLocked: () => void;
 }) => {
   const [store] = useState(() =>
-    createWorkspaceStore({
-      extensions: [createChrome(), decryptionExtension],
-      frame: 'decryption.desktop',
-      layout: 'decryption.default',
-      services: { decryption: { lock } }
-    })
+    openAsTabs(
+      createWorkspaceStore({
+        extensions: [createChrome({ about: { name: 'Decryption', version } }), decryptionExtension],
+        frame: 'decryption.desktop',
+        layout: 'decryption.default',
+        services: { decryption: { lock } }
+      })
+    )
   );
 
   return (
@@ -111,6 +116,7 @@ export const App = () => {
           />
         </VaultDoors>
       )}
+      <PortalRoot />
       <Toaster theme={dark ? 'dark' : 'light'} position="bottom-right" />
     </div>
   );

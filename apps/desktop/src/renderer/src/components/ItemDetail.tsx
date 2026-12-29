@@ -13,7 +13,8 @@ import { Button } from '@constructive-io/ui/button';
 import { Input } from '@constructive-io/ui/input';
 import { Progress } from '@constructive-io/ui/progress';
 import { Separator } from '@constructive-io/ui/separator';
-import { Check, Copy, Eye, EyeOff, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { Spinner } from '@constructive-io/ui/spinner';
+import { Check, Copy, Eye, EyeOff, Pencil, Plus, Star, Tag, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -269,10 +270,10 @@ export const ItemDetail = ({
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
+    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6 [&>*]:shrink-0">
       <div className="flex items-start justify-between">
         <div>
-          <h2 className="flex items-center gap-2 text-xl font-semibold">
+          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
             <BrandGlyph name={item.title} icon={icons[item.title]} className="size-6" />
             {title === null ? (
               <button
@@ -292,7 +293,7 @@ export const ItemDetail = ({
                   if (e.key === 'Enter') void saveTitle();
                   if (e.key === 'Escape') setTitle(null);
                 }}
-                className="h-9 text-xl font-semibold"
+                className="h-9 text-lg font-semibold"
                 aria-label="Item title"
               />
             )}
@@ -333,7 +334,7 @@ export const ItemDetail = ({
       </div>
 
       {agentAccess !== null && (
-        <div className="flex items-center justify-between gap-4 rounded-lg border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3">
           <span className="flex flex-col">
             <span className="text-sm font-medium">Agents</span>
             <span className="text-xs text-muted-foreground">{agentAccessMeans(agentAccess)}</span>
@@ -399,39 +400,41 @@ export const ItemDetail = ({
           </div>
         ))}
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2 rounded-lg border p-3">
         {fields.map((field) => (
-          <div key={field.id} className="flex items-center gap-2">
+          <div key={field.id} className="flex flex-wrap items-center gap-2">
             <span className="w-24 shrink-0 break-words text-sm text-muted-foreground">
               {fieldLabel(field.name)}
             </span>
-            {editing?.name === field.name ? (
-              <Input
-                autoFocus
-                value={editing.value}
-                onChange={(e) => setEditing({ name: field.name, value: e.target.value })}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void saveEdit(field);
-                  if (e.key === 'Escape') setEditing(null);
-                }}
-                className="font-mono"
-                aria-label={`${fieldLabel(field.name)} value`}
-              />
-            ) : (
-              <Input
-                readOnly
-                type={field.concealed && revealed[field.name] === undefined ? 'password' : 'text'}
-                value={
-                  revealed[field.name] !== undefined
-                    ? revealed[field.name]
-                    : field.concealed
-                      ? '••••••••••••'
-                      : (loaded.values[field.name] ?? '')
-                }
-                aria-label={`${fieldLabel(field.name)} value`}
-                className="min-w-0 font-mono"
-              />
-            )}
+            <div className="min-w-40 flex-1">
+              {editing?.name === field.name ? (
+                <Input
+                  autoFocus
+                  value={editing.value}
+                  onChange={(e) => setEditing({ name: field.name, value: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void saveEdit(field);
+                    if (e.key === 'Escape') setEditing(null);
+                  }}
+                  className="font-mono"
+                  aria-label={`${fieldLabel(field.name)} value`}
+                />
+              ) : (
+                <Input
+                  readOnly
+                  type={field.concealed && revealed[field.name] === undefined ? 'password' : 'text'}
+                  value={
+                    revealed[field.name] !== undefined
+                      ? revealed[field.name]
+                      : field.concealed
+                        ? '••••••••••••'
+                        : (loaded.values[field.name] ?? '')
+                  }
+                  aria-label={`${fieldLabel(field.name)} value`}
+                  className="min-w-0 font-mono"
+                />
+              )}
+            </div>
             {field.concealed && editing?.name !== field.name && (
               <Button
                 variant="ghost"
@@ -496,7 +499,8 @@ export const ItemDetail = ({
           </div>
         ))}
         {!fields.length && (
-          <p className="text-sm text-muted-foreground">
+          <p className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground">
+            {loaded.itemId !== item.id && <Spinner className="size-4" />}
             {loaded.itemId === item.id ? 'No fields yet.' : 'Loading saved fields…'}
           </p>
         )}
@@ -505,12 +509,14 @@ export const ItemDetail = ({
       <div className="flex items-end gap-2">
         <Input
           placeholder="Field name"
+          aria-label="New field name"
           value={newFieldName}
           onChange={(e) => setNewFieldName(e.target.value)}
           className="w-40"
         />
         <Input
           placeholder="Value"
+          aria-label="New field value"
           type="password"
           value={newFieldValue}
           onChange={(e) => setNewFieldValue(e.target.value)}
@@ -520,7 +526,7 @@ export const ItemDetail = ({
           onClick={addField}
           disabled={!newFieldName.trim() || !newFieldValue}
         >
-          <Plus className="size-4" /> Field
+          <Plus className="size-4" /> Add field
         </Button>
       </div>
 
@@ -547,13 +553,14 @@ export const ItemDetail = ({
       <div className="flex items-end gap-2">
         <Input
           placeholder="Add tag"
+          aria-label="New tag"
           value={newTag}
           onChange={(e) => setNewTag(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void addTag()}
           className="w-40"
         />
         <Button variant="outline" onClick={addTag} disabled={!newTag.trim()}>
-          <Plus className="size-4" /> Tag
+          <Tag className="size-4" /> Add tag
         </Button>
       </div>
 

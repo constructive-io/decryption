@@ -8,8 +8,8 @@ import {
   DialogPopup,
   DialogTitle
 } from '@constructive-io/ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '@constructive-io/ui/field';
 import { Input } from '@constructive-io/ui/input';
-import { Label } from '@constructive-io/ui/label';
 import {
   SectionHeading,
   SettingsGroup,
@@ -160,19 +160,21 @@ export const VaultSettings = () => {
             )}
           </SettingsRow>
           {!unlockKey.enrolled && (
-            <div className="flex max-w-md flex-col items-start gap-2">
-              <Label htmlFor="remember-pass">Confirm your master password</Label>
-              <Input
-                id="remember-pass"
-                type="password"
-                autoComplete="current-password"
-                value={remember}
-                onChange={(event) => setRemember(event.target.value)}
-              />
+            <FieldGroup className="max-w-md items-start gap-3 py-2.5">
+              <Field>
+                <FieldLabel htmlFor="remember-pass">Confirm your master password</FieldLabel>
+                <Input
+                  id="remember-pass"
+                  type="password"
+                  autoComplete="current-password"
+                  value={remember}
+                  onChange={(event) => setRemember(event.target.value)}
+                />
+              </Field>
               <Button size="sm" onClick={enrol} disabled={busy || !remember}>
                 {unlockKey.biometric ? 'Unlock with Touch ID' : 'Remember it'}
               </Button>
-            </div>
+            </FieldGroup>
           )}
         </SettingsGroup>
       )}
@@ -181,27 +183,31 @@ export const VaultSettings = () => {
           title="Change master password"
           description="Changing it re-encrypts every stored value and the vault file itself."
         />
-        <div className="flex max-w-md flex-col items-start gap-2">
-          <Label htmlFor="next-pass">New master password</Label>
-          <Input
-            id="next-pass"
-            type="password"
-            autoComplete="new-password"
-            value={next}
-            onChange={(event) => setNext(event.target.value)}
-          />
-          <Label htmlFor="confirm-pass">Confirm new master password</Label>
-          <Input
-            id="confirm-pass"
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
-          />
+        <FieldGroup className="max-w-md items-start gap-3 py-2.5">
+          <Field>
+            <FieldLabel htmlFor="next-pass">New master password</FieldLabel>
+            <Input
+              id="next-pass"
+              type="password"
+              autoComplete="new-password"
+              value={next}
+              onChange={(event) => setNext(event.target.value)}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="confirm-pass">Confirm new master password</FieldLabel>
+            <Input
+              id="confirm-pass"
+              type="password"
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+            />
+          </Field>
           <Button size="sm" onClick={changePassphrase} disabled={busy || !next || !confirm}>
             Change master password
           </Button>
-        </div>
+        </FieldGroup>
       </SettingsGroup>
     </div>
   );
@@ -323,7 +329,7 @@ export const DangerSettings = () => {
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-2">
-            <Label htmlFor="erase-phrase">Type {ERASE_PHRASE} to confirm</Label>
+            <FieldLabel htmlFor="erase-phrase">Type {ERASE_PHRASE} to confirm</FieldLabel>
             <Input
               id="erase-phrase"
               value={erasePhrase}

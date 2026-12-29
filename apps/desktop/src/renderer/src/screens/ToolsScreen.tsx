@@ -22,6 +22,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 
 import type { WalletAccountInfo } from '../../../shared/api';
+import { Page, PageHeader } from '../components/page';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
 
 const NETWORKS = ['bitcoin', 'ethereum', 'cosmoshub', 'osmosis', 'juno', 'stargaze', 'akash', 'celestia', 'secret', 'terra'];
@@ -61,7 +62,7 @@ const WalletTool = () => {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <div className="flex flex-col gap-1.5">
             <Label>Network</Label>
             <Select value={network} onValueChange={setNetwork}>
@@ -352,8 +353,9 @@ const ShamirTool = () => {
 };
 
 export const ToolsScreen = () => (
-  <div className="h-full overflow-y-auto p-6">
-    <Tabs defaultValue="wallets">
+  <Page>
+    <PageHeader title="Crypto tools" description="Offline utilities. Nothing here touches the network." />
+    <Tabs defaultValue="wallets" className="gap-4">
       <TabsList>
         <TabsTrigger value="wallets">Wallets</TabsTrigger>
         <TabsTrigger value="encrypt">Encrypt</TabsTrigger>
@@ -373,5 +375,5 @@ export const ToolsScreen = () => (
         <ShamirTool />
       </TabsContent>
     </Tabs>
-  </div>
+  </Page>
 );

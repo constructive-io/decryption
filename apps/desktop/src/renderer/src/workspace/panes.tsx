@@ -1,13 +1,21 @@
 import { Button } from '@constructive-io/ui/button';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@constructive-io/ui/select';
+import { Separator } from '@constructive-io/ui/separator';
+import {
   createFloatingWindowStore,
   FloatingWindow,
   FloatingWindowTrigger,
   useWorkspaceFloatingPane
 } from '@constructive-workspace/chrome/floating-window';
 import type { PaneProps } from '@constructive-workspace/core';
-import { useWorkspaceStore } from '@constructive-workspace/core/react';
-import { Lock, ShieldCheck, Timer, Vault } from 'lucide-react';
+import { useWorkspace, useWorkspaceStore } from '@constructive-workspace/core/react';
+import { LayoutTemplate, Lock, Search, Settings2, Timer, Vault } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { AccountsScreen } from '../screens/AccountsScreen';
@@ -92,6 +100,7 @@ export const ToolbarPane = ({ store }: PaneProps) => {
   const [floating] = useState(() => createFloatingWindowStore());
   const [dialogProtection] = useState(() => protectFloatingDialog(floating));
   const trigger = useRef<HTMLButtonElement>(null);
+  const layoutName = useWorkspace((state) => state.layoutName);
   const { dockedPaneId, dockToWorkspace, undockFromWorkspace } = useWorkspaceFloatingPane(
     floating,
     store,
@@ -104,41 +113,82 @@ export const ToolbarPane = ({ store }: PaneProps) => {
   };
 
   return (
-    <header className="drag-region flex min-w-0 flex-1 items-center gap-2 border-b bg-sidebar px-3">
-      <ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-primary" />
-      <strong className="truncate text-sm">Decryption</strong>
-      <div className="ms-auto flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <Vault aria-hidden="true" className="size-3.5 shrink-0" />
-        {vaults.length > 1 ? (
-          <select
-            aria-label="Current vault"
-            className="min-w-0 truncate rounded-md border bg-background px-1.5 py-1"
-            value={active}
-            onChange={(event) => void showVault(event.target.value)}
-          >
+    <header
+      aria-label="Decryption toolbar"
+      className="drag-region flex min-w-0 flex-1 items-center gap-2 border-b border-sidebar-border bg-sidebar px-2.5"
+    >
+      {vaults.length > 1 ? (
+        <Select value={active} onValueChange={(name) => void showVault(name)}>
+          <SelectTrigger size="sm" aria-label="Current vault" className="w-44 min-w-0">
+            <Vault aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
             {vaults.map((vault) => (
-              <option key={vault.name}>{vault.name}</option>
+              <SelectItem key={vault.name} value={vault.name}>
+                {vault.name}
+              </SelectItem>
             ))}
-          </select>
-        ) : (
-          <span className="truncate" title={`Current vault: ${active}`}>
-            {active}
-          </span>
-        )}
+          </SelectContent>
+        </Select>
+      ) : (
+        <span
+          className="flex min-w-0 items-center gap-1.5 px-1 text-sm font-medium"
+          title={`Current vault: ${active}`}
+        >
+          <Vault aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate">{active}</span>
+        </span>
+      )}
+      <Select value={layoutName} onValueChange={(name) => store.run('workspace.layout', { name })}>
+        <SelectTrigger size="sm" aria-label="Layout" className="w-48 min-w-0 text-muted-foreground">
+          <LayoutTemplate aria-hidden="true" className="size-3.5 shrink-0" />
+          <SelectValue placeholder="Custom layout">
+            {layoutName ? store.registry.layouts.get(layoutName)?.title : undefined}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {[...store.registry.layouts].map(([name, layout]) => (
+            <SelectItem key={name} value={name}>
+              {layout.title}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <div className="ms-auto flex shrink-0 items-center gap-1">
+        <FloatingWindowTrigger
+          store={floating}
+          label="Floating codes"
+          icon={Timer}
+          buttonRef={trigger}
+          onDock={dock}
+          onUndock={undockFromWorkspace}
+          className="shrink-0"
+        />
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Settings"
+          title="Settings"
+          onClick={() => store.run('chrome.settings')}
+        >
+          <Settings2 aria-hidden="true" className="size-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Commands"
+          title="Commands"
+          onClick={() => store.run('workspace.overlay', { kind: 'chrome.palette' })}
+        >
+          <Search aria-hidden="true" className="size-4" />
+        </Button>
+        <Separator orientation="vertical" className="mx-1 h-4" />
+        <Button onClick={lock} variant="outline" size="sm" className="shrink-0">
+          <Lock className="size-3.5" />
+          Lock Decryption
+        </Button>
       </div>
-      <FloatingWindowTrigger
-        store={floating}
-        label="Floating codes"
-        icon={Timer}
-        buttonRef={trigger}
-        onDock={dock}
-        onUndock={undockFromWorkspace}
-        className="shrink-0"
-      />
-      <Button onClick={lock} variant="outline" size="sm" className="h-7 shrink-0">
-        <Lock className="size-3.5" />
-        Lock Decryption
-      </Button>
       {interactive && (
         <FloatingWindow
           store={dialogProtection.store}

@@ -16,8 +16,8 @@ import {
   DialogPanel,
   DialogTitle
 } from '@constructive-io/ui/dialog';
+import { Field, FieldLabel } from '@constructive-io/ui/field';
 import { Input } from '@constructive-io/ui/input';
-import { Label } from '@constructive-io/ui/label';
 import {
   Select,
   SelectContent,
@@ -31,6 +31,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import type { IdentityStatus, NewVaultUnlock, VaultInfo } from '../../../shared/api';
+import { Page, PageHeader } from '../components/page';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
 import { errorText, usePassphrasePrompt } from '../lib/passphrase-prompt';
 
@@ -136,19 +137,17 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
     });
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Vaults &amp; sharing</h2>
-        <Button
-          variant="outline"
-          className="gap-2"
-          disabled={busy}
-          onClick={() => void importFile()}
-        >
-          <Upload className="size-4" />
-          Import a vault file
-        </Button>
-      </div>
+    <Page>
+      <PageHeader
+        title="Vaults & sharing"
+        description="Separate encrypted files, each with its own way to open."
+        actions={
+          <Button variant="outline" size="sm" disabled={busy} onClick={() => void importFile()}>
+            <Upload className="size-4" />
+            Import a vault file
+          </Button>
+        }
+      />
 
       <Card>
         <CardHeader>
@@ -186,11 +185,11 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
             </Button>
           )}
           {identity?.recipient && !identity.ready && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="key-passphrase">
+            <Field>
+              <FieldLabel htmlFor="key-passphrase">
                 This key was made with the dcrypt command line. Type its passphrase once and Decryption
                 keeps it in your personal vault.
-              </Label>
+              </FieldLabel>
               <div className="flex gap-2">
                 <Input
                   id="key-passphrase"
@@ -211,7 +210,7 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
                   Unlock key
                 </Button>
               </div>
-            </div>
+            </Field>
           )}
         </CardContent>
       </Card>
@@ -236,9 +235,9 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          <div className="flex gap-3">
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="vault-name">Name</Label>
+          <div className="flex flex-wrap gap-3">
+            <Field className="flex-1">
+              <FieldLabel htmlFor="vault-name">Name</FieldLabel>
               <Input
                 id="vault-name"
                 placeholder="work"
@@ -247,9 +246,9 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
                 aria-describedby="vault-name-hint"
                 onChange={(e) => setName(e.target.value)}
               />
-            </div>
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label>How it opens</Label>
+            </Field>
+            <Field className="flex-1">
+              <FieldLabel>How it opens</FieldLabel>
               <Select value={unlock} onValueChange={(value) => setUnlock(value as NewVaultUnlock)}>
                 <SelectTrigger>
                   <SelectValue>
@@ -264,7 +263,7 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
           <p
             id="vault-name-hint"
@@ -279,6 +278,7 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
           {unlock === 'passphrase' && (
             <Input
               type="password"
+              aria-label="Passphrase for this vault"
               placeholder="Passphrase for this vault"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
@@ -354,7 +354,7 @@ export const VaultsScreen = ({ vaults, onChanged }: { vaults: VaultInfo[]; onCha
       </Dialog>
 
       {prompt}
-    </div>
+    </Page>
   );
 };
 
@@ -431,8 +431,8 @@ const VaultCard = ({
 
         {!personal && (
           <>
-            <div className="flex flex-col gap-1.5">
-              <Label>Shared with</Label>
+            <Field>
+              <FieldLabel>Shared with</FieldLabel>
               {people.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                   Nobody yet. Add a teammate’s key, then send them the exported file.
@@ -491,10 +491,10 @@ const VaultCard = ({
                   Share
                 </Button>
               </div>
-            </div>
+            </Field>
 
-            <div className="flex flex-col gap-1.5">
-              <Label>Recovery</Label>
+            <Field>
+              <FieldLabel>Recovery</FieldLabel>
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
@@ -554,7 +554,7 @@ const VaultCard = ({
                   </Button>
                 </div>
               )}
-            </div>
+            </Field>
           </>
         )}
       </CardContent>

@@ -3,6 +3,7 @@ import { createWorkspaceStore, dispatchKey, findPane, panesIn } from '@construct
 import { describe, expect, it, vi } from 'vitest';
 
 import { decryptionExtension } from '../src/renderer/src/workspace/extension';
+import { openAsTabs } from '../src/renderer/src/workspace/tabbed-open';
 
 const makeStore = (lock?: () => void) =>
   createWorkspaceStore({
@@ -91,5 +92,15 @@ describe('Decryption workspace', () => {
 
   it('refuses to run the lock command without an available desktop lock action', () => {
     expect(() => makeStore().run('decryption.lock')).toThrow('Decryption is not available.');
+  });
+
+  it('opens panes as tabs unless a split direction is asked for', () => {
+    const store = openAsTabs(makeStore());
+    store.run('workspace.open', { kind: 'decryption.codes' });
+    store.run('workspace.open', { kind: 'decryption.agents' });
+    expect(store.getState().content?.type).toBe('tabs');
+    store.run('workspace.open', { kind: 'decryption.tools', direction: 'row' });
+    expect(panesIn(store.getState().content)).toHaveLength(4);
+    expect(JSON.stringify(store.getState().content)).toContain('"split"');
   });
 });

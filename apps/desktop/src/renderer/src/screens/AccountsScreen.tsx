@@ -15,8 +15,9 @@ import {
   DialogPanel,
   DialogTitle
 } from '@constructive-io/ui/dialog';
+import { Field, FieldLabel } from '@constructive-io/ui/field';
 import { Input } from '@constructive-io/ui/input';
-import { Label } from '@constructive-io/ui/label';
+import { InputOtp } from '@constructive-io/ui/input-otp';
 import {
   Select,
   SelectContent,
@@ -25,6 +26,7 @@ import {
   SelectValue
 } from '@constructive-io/ui/select';
 import { Separator } from '@constructive-io/ui/separator';
+import { Switch } from '@constructive-io/ui/switch';
 import {
   Copy,
   Database,
@@ -49,6 +51,7 @@ import type {
 } from '../../../shared/api';
 import { knownOrgIds, principalReach } from '../../../shared/principal';
 import { StepUpKind, stepUpKind, stepUpPrompt, stepUpProof } from '../../../shared/step-up';
+import { EmptyState, Page, PageHeader } from '../components/page';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
 
 const message = (error: unknown): string =>
@@ -64,6 +67,8 @@ const expiry = (iso: string | null): string =>
 type PrincipalScope = 'personal' | 'organization';
 
 const OTHER_ORG = 'other';
+
+const focusOtp = (node: HTMLDivElement | null) => node?.querySelector('input')?.focus();
 
 /** A request the server refused until a factor is re-proved, kept to replay. */
 interface HeldRequest {
@@ -248,32 +253,29 @@ export const AccountsScreen = () => {
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-xl font-semibold">Constructive connections</h2>
-          <p className="text-sm text-muted-foreground">
-            Sessions and API keys are held in this vault, encrypted like everything else. Signing in
-            is the only thing Decryption sends over the network.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" disabled={busy} onClick={() => setShowAuth('signUp')}>
-            <UserPlus className="size-4" /> Sign up
-          </Button>
-          <Button disabled={busy} onClick={() => setShowAuth('signIn')}>
-            <LogIn className="size-4" /> Sign in
-          </Button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader
+        title="Constructive connections"
+        description="Sessions and API keys are held in this vault, encrypted like everything else. Signing in is the only thing Decryption sends over the network."
+        actions={
+          <>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setShowAuth('signUp')}>
+              <UserPlus className="size-4" /> Sign up
+            </Button>
+            <Button size="sm" disabled={busy} onClick={() => setShowAuth('signIn')}>
+              <LogIn className="size-4" /> Sign in
+            </Button>
+          </>
+        }
+      />
 
       {!accounts.length && (
-        <Card className="border-dashed">
-          <CardContent className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-            <LogIn className="mr-1 size-4" /> Sign in to a Constructive endpoint to manage its API
-            keys here
-          </CardContent>
-        </Card>
+        <EmptyState
+          className="border"
+          icon={LogIn}
+          title="No connections yet"
+          description="Sign in to a Constructive endpoint to manage its API keys here."
+        />
       )}
 
       {accounts.map((account) => {
@@ -294,7 +296,7 @@ export const AccountsScreen = () => {
               <CardDescription className="font-mono text-xs">{account.endpoint}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   variant="outline"
@@ -398,7 +400,7 @@ export const AccountsScreen = () => {
 
               {accountKeys.length > 0 && <Separator />}
               {accountKeys.map((key) => (
-                <div key={key.itemId} className="flex items-center gap-2 text-sm">
+                <div key={key.itemId} className="flex flex-wrap items-center gap-2 text-sm">
                   <KeyRound className="size-4 text-muted-foreground" />
                   <span className="font-medium">{key.name}</span>
                   <span className="text-xs text-muted-foreground">{expiry(key.expiresAt)}</span>
@@ -463,8 +465,8 @@ export const AccountsScreen = () => {
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="account-endpoint">Constructive sign-in URL</Label>
+            <Field>
+              <FieldLabel htmlFor="account-endpoint">Constructive sign-in URL</FieldLabel>
               <Input
                 id="account-endpoint"
                 value={endpoint}
@@ -476,9 +478,9 @@ export const AccountsScreen = () => {
                 Use the sign-in endpoint provided by your administrator. A bare host gets{' '}
                 <code>/graphql</code> appended.
               </p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="account-email">Email</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="account-email">Email</FieldLabel>
               <Input
                 id="account-email"
                 type="email"
@@ -486,16 +488,16 @@ export const AccountsScreen = () => {
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="account-password">Password</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="account-password">Password</FieldLabel>
               <Input
                 id="account-password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
-            </div>
+            </Field>
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setShowAuth(null)}>
@@ -521,17 +523,17 @@ export const AccountsScreen = () => {
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="key-name">Name</Label>
+            <Field>
+              <FieldLabel htmlFor="key-name">Name</FieldLabel>
               <Input
                 id="key-name"
                 value={keyName}
                 onChange={(e) => setKeyName(e.target.value)}
                 placeholder="ci"
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="key-days">Expires in (days, optional)</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="key-days">Expires in (days, optional)</FieldLabel>
               <Input
                 id="key-days"
                 type="number"
@@ -540,10 +542,10 @@ export const AccountsScreen = () => {
                 onChange={(e) => setKeyDays(e.target.value)}
                 placeholder="30"
               />
-            </div>
+            </Field>
             {keyFor && (principals[keyFor.itemId] ?? []).length > 0 && (
-              <div className="flex flex-col gap-1.5">
-                <Label>Mint as</Label>
+              <Field>
+                <FieldLabel>Mint as</FieldLabel>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
@@ -571,10 +573,10 @@ export const AccountsScreen = () => {
                   A key minted as a principal carries that principal&apos;s scope, not a copy of
                   your own access.
                 </p>
-              </div>
+              </Field>
             )}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="key-database">Database (optional)</Label>
+            <Field>
+              <FieldLabel htmlFor="key-database">Database (optional)</FieldLabel>
               <Input
                 id="key-database"
                 value={keyDatabase}
@@ -586,7 +588,7 @@ export const AccountsScreen = () => {
                 Tag the key as that database&apos;s data-plane token, and Decryption will serve it to a
                 harness asking for one.
               </p>
-            </div>
+            </Field>
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setKeyFor(null)}>
@@ -609,7 +611,7 @@ export const AccountsScreen = () => {
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-1.5">
-            <Label htmlFor="tag-database">Database</Label>
+            <FieldLabel htmlFor="tag-database">Database</FieldLabel>
             <Input
               id="tag-database"
               value={tagValue}
@@ -650,17 +652,17 @@ export const AccountsScreen = () => {
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="principal-name">Name</Label>
+            <Field>
+              <FieldLabel htmlFor="principal-name">Name</FieldLabel>
               <Input
                 id="principal-name"
                 value={principalName}
                 onChange={(e) => setPrincipalName(e.target.value)}
                 placeholder="ci-deploy"
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="principal-scope">Scope</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="principal-scope">Scope</FieldLabel>
               <Select
                 value={principalScope}
                 onValueChange={(value) => setPrincipalScope(value as PrincipalScope)}
@@ -678,10 +680,10 @@ export const AccountsScreen = () => {
                   ? 'Owned by you, reaching wherever you do — the shape an unattended job of your own wants.'
                   : 'Narrowed to one organization you work in.'}
               </p>
-            </div>
+            </Field>
             {principalScope === 'organization' && (
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="principal-org">Organization</Label>
+              <Field>
+                <FieldLabel htmlFor="principal-org">Organization</FieldLabel>
                 <Select value={principalOrgChoice} onValueChange={setPrincipalOrgChoice}>
                   <SelectTrigger id="principal-org">
                     <SelectValue placeholder="Choose an organization" />
@@ -708,25 +710,25 @@ export const AccountsScreen = () => {
                     ? 'Organizations this account has already scoped a principal or key to.'
                     : 'Nothing scoped yet from this account, so the id has to be typed once.'}
                 </p>
-              </div>
+              </Field>
             )}
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant={principalReadOnly ? 'default' : 'outline'}
-                onClick={() => setPrincipalReadOnly(!principalReadOnly)}
-              >
-                Read-only
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={principalBypass ? 'default' : 'outline'}
-                onClick={() => setPrincipalBypass(!principalBypass)}
-              >
-                Skips step-up
-              </Button>
+            <div className="flex gap-6">
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="principal-read-only"
+                  checked={principalReadOnly}
+                  onCheckedChange={setPrincipalReadOnly}
+                />
+                <FieldLabel htmlFor="principal-read-only">Read-only</FieldLabel>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="principal-bypass"
+                  checked={principalBypass}
+                  onCheckedChange={setPrincipalBypass}
+                />
+                <FieldLabel htmlFor="principal-bypass">Skips step-up</FieldLabel>
+              </div>
             </div>
             <p className="text-xs text-muted-foreground">
               Skipping step-up is what lets an unattended job use its key without a one-time code,
@@ -803,20 +805,37 @@ export const AccountsScreen = () => {
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-1.5">
-            <Label htmlFor="step-up-value">{held ? stepUpPrompt(held.kind).label : ''}</Label>
-            <Input
-              id="step-up-value"
-              type={held?.kind === 'mfa' ? 'text' : 'password'}
-              inputMode={held?.kind === 'mfa' ? 'numeric' : undefined}
-              autoFocus
-              value={proofValue}
-              onChange={(e) => setProofValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && held && proofValue) {
-                  void run(held.work, stepUpProof(held.kind, proofValue));
-                }
-              }}
-            />
+            {held?.kind === 'mfa' ? (
+              // the label wraps the field because InputOtp takes no id
+              <label className="flex flex-col gap-2 text-sm font-medium">
+                {stepUpPrompt(held.kind).label}
+                <InputOtp
+                  ref={focusOtp}
+                  length={6}
+                  value={proofValue}
+                  onChange={setProofValue}
+                  onComplete={(code) => void run(held.work, stepUpProof(held.kind, code))}
+                />
+              </label>
+            ) : (
+              <>
+                <FieldLabel htmlFor="step-up-value">
+                  {held ? stepUpPrompt(held.kind).label : ''}
+                </FieldLabel>
+                <Input
+                  id="step-up-value"
+                  type="password"
+                  autoFocus
+                  value={proofValue}
+                  onChange={(e) => setProofValue(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && held && proofValue) {
+                      void run(held.work, stepUpProof(held.kind, proofValue));
+                    }
+                  }}
+                />
+              </>
+            )}
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => setHeld(null)}>
@@ -831,6 +850,6 @@ export const AccountsScreen = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 };

@@ -82,15 +82,12 @@ export const decryptionExtension = defineExtension({
     desktop: {
       title: 'Decryption workspace',
       build: () =>
-        column(
-          pane('decryption.toolbar', { size: fixed(42), locked: true }),
-          row(
-            pane('chrome.sidebar', { size: 'auto', locked: true }),
-            column(
-              pane('chrome.topbar', { size: fixed(40), locked: true }),
-              content(),
-              pane('chrome.commandline', { size: fixed(34), locked: true })
-            )
+        row(
+          pane('chrome.sidebar', { size: 'auto', locked: true }),
+          column(
+            pane('decryption.toolbar', { size: fixed(44), locked: true }),
+            content(),
+            pane('chrome.commandline', { size: fixed(34), locked: true })
           )
         )
     }

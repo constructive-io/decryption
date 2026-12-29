@@ -1,7 +1,8 @@
 import { Alert, AlertDescription, AlertTitle } from '@constructive-io/ui/alert';
 import { Button } from '@constructive-io/ui/button';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@constructive-io/ui/field';
 import { Input } from '@constructive-io/ui/input';
-import { Label } from '@constructive-io/ui/label';
+import { Spinner } from '@constructive-io/ui/spinner';
 import { Fingerprint } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 
@@ -111,6 +112,7 @@ export const UnlockScreen = ({
   if (busy) {
     return (
       <div className="flex flex-col items-center gap-2 py-2 text-center" role="status">
+        <Spinner className="size-5 text-primary" />
         <p className="font-semibold">
           {creating ? 'Preparing your vault…' : 'Unlocking your vault…'}
         </p>
@@ -132,45 +134,44 @@ export const UnlockScreen = ({
             ? 'Pick a master password. It never leaves this device and cannot be recovered.'
             : 'Everything stays on this device, sealed under your master password.'}
         </p>
+        {creating && (
+          <p className="text-xs text-muted-foreground">
+            You start with a personal vault. Add more vaults any time.
+          </p>
+        )}
       </div>
-      {creating && (
-        <p className="text-center text-sm text-muted-foreground">
-          Start with a personal vault for passwords and codes. Add more vaults any time.
-        </p>
-      )}
       {restored && (
-        <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm">
-          Backup ready. Unlock with the master password used for that backup.
-        </p>
+        <Alert role="status">
+          <AlertDescription>
+            Backup ready. Unlock with the master password used for that backup.
+          </AlertDescription>
+        </Alert>
       )}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="master" className="sr-only">
-          Master password
-        </Label>
-        <Input
-          id="master"
-          type="password"
-          placeholder="Master password"
-          autoFocus
-          value={passphrase}
-          onChange={(e) => setPassphrase(e.target.value)}
-          disabled={exists === null || restoring}
-        />
-      </div>
-      {creating && (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="confirm" className="sr-only">
-            Confirm password
-          </Label>
+      <FieldGroup className="gap-3">
+        <Field>
+          <FieldLabel htmlFor="master">Master password</FieldLabel>
           <Input
-            id="confirm"
+            id="master"
             type="password"
-            placeholder="Confirm password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
+            autoFocus
+            value={passphrase}
+            onChange={(e) => setPassphrase(e.target.value)}
+            disabled={exists === null || restoring}
           />
-        </div>
-      )}
+          {creating && <FieldDescription>At least 8 characters.</FieldDescription>}
+        </Field>
+        {creating && (
+          <Field>
+            <FieldLabel htmlFor="confirm">Confirm password</FieldLabel>
+            <Input
+              id="confirm"
+              type="password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </Field>
+        )}
+      </FieldGroup>
       {error && (
         <Alert variant="destructive">
           <AlertTitle>{creating ? 'Cannot create vault' : 'Cannot unlock'}</AlertTitle>
