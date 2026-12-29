@@ -178,7 +178,6 @@ export const VaultScreen = ({
       </div>
       <div ref={setSplit} className="min-h-0 flex-1">
         <ResizablePanelGroup
-          key={narrow ? 'stacked' : 'columns'}
           orientation={narrow ? 'vertical' : 'horizontal'}
           className="h-full"
         >
@@ -357,13 +356,13 @@ export const VaultScreen = ({
               />
             )}
           </ResizablePanel>
-          <NewItemDialog
-            open={showNew}
-            onOpenChange={setShowNew}
-            onCreated={onOpenItem}
-            onVaultChanged={onVaultChanged}
-          />
         </ResizablePanelGroup>
+        <NewItemDialog
+          open={showNew}
+          onOpenChange={setShowNew}
+          onCreated={onOpenItem}
+          onVaultChanged={onVaultChanged}
+        />
       </div>
     </div>
   );
