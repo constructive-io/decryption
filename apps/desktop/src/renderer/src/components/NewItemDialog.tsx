@@ -8,8 +8,8 @@ import {
   DialogPanel,
   DialogTitle
 } from '@constructive-io/ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '@constructive-io/ui/field';
 import { Input } from '@constructive-io/ui/input';
-import { Label } from '@constructive-io/ui/label';
 import {
   Select,
   SelectContent,
@@ -103,99 +103,101 @@ export const NewItemDialog = ({
           </DialogDescription>
         </DialogHeader>
         {kind === 'login' && (
-          <p className="px-6 text-sm text-muted-foreground">
+          <p className="px-6 pb-3 text-sm text-muted-foreground">
             Have a setup key? Add an optional one-time code below Website.
           </p>
         )}
-        <DialogPanel className="flex flex-col gap-4">
-          <div className="flex gap-3">
-            <div className="flex w-44 flex-col gap-1.5">
-              <Label>Type</Label>
-              <Select value={kind} onValueChange={(v) => setKind(v as ItemKind)}>
-                <SelectTrigger>
-                  <SelectValue>{ITEM_KINDS.find((k) => k.value === kind)?.label}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {ITEM_KINDS.map((k) => (
-                    <SelectItem key={k.value} value={k.value}>
-                      {k.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+        <DialogPanel>
+          <FieldGroup className="gap-4">
+            <div className="flex gap-3">
+              <Field className="w-44">
+                <FieldLabel>Type</FieldLabel>
+                <Select value={kind} onValueChange={(v) => setKind(v as ItemKind)}>
+                  <SelectTrigger>
+                    <SelectValue>{ITEM_KINDS.find((k) => k.value === kind)?.label}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ITEM_KINDS.map((k) => (
+                      <SelectItem key={k.value} value={k.value}>
+                        {k.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field className="flex-1">
+                <FieldLabel htmlFor="new-title">Title</FieldLabel>
+                <Input
+                  id="new-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  autoFocus
+                />
+              </Field>
             </div>
-            <div className="flex flex-1 flex-col gap-1.5">
-              <Label htmlFor="new-title">Title</Label>
-              <Input
-                id="new-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                autoFocus
-              />
-            </div>
-          </div>
 
-          {kind === 'login' && (
-            <>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-username">Username</Label>
+            {kind === 'login' && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="new-username">Username</FieldLabel>
+                  <Input
+                    id="new-username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="new-password">Password</FieldLabel>
+                  <Input
+                    id="new-password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                  <PasswordGenerator onGenerated={setPassword} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="new-url">Website</FieldLabel>
+                  <Input
+                    id="new-url"
+                    placeholder="https://example.com"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="new-login-code">One-time code (optional)</FieldLabel>
+                  <Input
+                    id="new-login-code"
+                    value={seed}
+                    onChange={(e) => setSeed(e.target.value)}
+                    placeholder="Setup key or otpauth:// link"
+                    className="font-mono"
+                  />
+                </Field>
+              </>
+            )}
+
+            {kind === 'totp' && (
+              <Field>
+                <FieldLabel htmlFor="new-seed">Secret (base32)</FieldLabel>
                 <Input
-                  id="new-username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-password">Password</Label>
-                <Input
-                  id="new-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                <PasswordGenerator onGenerated={setPassword} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-url">Website</Label>
-                <Input
-                  id="new-url"
-                  placeholder="https://example.com"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="new-login-code">One-time code (optional)</Label>
-                <Input
-                  id="new-login-code"
+                  id="new-seed"
                   value={seed}
                   onChange={(e) => setSeed(e.target.value)}
-                  placeholder="Setup key or otpauth:// link"
+                  placeholder="JBSWY3DPEHPK3PXP"
                   className="font-mono"
                 />
-              </div>
-            </>
-          )}
+              </Field>
+            )}
 
-          {kind === 'totp' && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-seed">Secret (base32)</Label>
-              <Input
-                id="new-seed"
-                value={seed}
-                onChange={(e) => setSeed(e.target.value)}
-                placeholder="JBSWY3DPEHPK3PXP"
-                className="font-mono"
-              />
-            </div>
-          )}
-
-          {kind !== 'login' && kind !== 'totp' && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="new-note">Secret value</Label>
-              <Input id="new-note" value={note} onChange={(e) => setNote(e.target.value)} />
-            </div>
-          )}
+            {kind !== 'login' && kind !== 'totp' && (
+              <Field>
+                <FieldLabel htmlFor="new-note">Secret value</FieldLabel>
+                <Input id="new-note" value={note} onChange={(e) => setNote(e.target.value)} />
+              </Field>
+            )}
+          </FieldGroup>
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>

@@ -1,12 +1,21 @@
 import { Button } from '@constructive-io/ui/button';
-import { Input } from '@constructive-io/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@constructive-io/ui/input-group';
+import { Kbd } from '@constructive-io/ui/kbd';
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup
 } from '@constructive-io/ui/resizable';
 import { ScrollArea } from '@constructive-io/ui/scroll-area';
-import { Plus, Search, Star, Trash2, Undo2 } from 'lucide-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@constructive-io/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@constructive-io/ui/tabs';
+import { KeyRound, MousePointerClick, Plus, Search, Star, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -14,11 +23,23 @@ import type { ItemKind, VaultItem } from '../../../shared/api';
 import { BrandGlyph, useBrandIcons } from '../components/BrandGlyph';
 import { ItemDetail } from '../components/ItemDetail';
 import { NewItemDialog } from '../components/NewItemDialog';
+import { EmptyState, PageHeader } from '../components/page';
 import { dcrypt } from '../lib/ipc';
 import { ITEM_TYPES, itemLabel } from '../lib/item-labels';
 import { errorText } from '../lib/passphrase-prompt';
 
 type Filter = 'all' | 'favorites' | 'trash';
+
+const useNarrow = (element: HTMLElement | null): boolean => {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < 620));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return narrow;
+};
 
 export const VaultScreen = ({
   focused,
@@ -48,6 +69,8 @@ export const VaultScreen = ({
   const latestRequest = useRef(0);
   const [showNew, setShowNew] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  const [split, setSplit] = useState<HTMLDivElement | null>(null);
+  const narrow = useNarrow(split);
   const icons = useBrandIcons(items.map((item) => item.title));
 
   const refresh = useCallback(async () => {
@@ -138,198 +161,210 @@ export const VaultScreen = ({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="shrink-0 border-b px-6 py-4">
-        <h1 className="text-xl font-semibold">{loginsOnly ? 'Passwords & logins' : 'All items'}</h1>
-        <p className="text-sm text-muted-foreground">
-          {loginsOnly
-            ? 'Saved website logins and passwords. Codes attached to a login stay with it.'
-            : 'Logins, notes, cards, keys and standalone one-time codes in this vault.'}
-        </p>
+      <div className="shrink-0 border-b px-4 py-3">
+        <PageHeader
+          title={loginsOnly ? 'Passwords & logins' : 'All items'}
+          description={
+            loginsOnly
+              ? 'Saved website logins and passwords. Codes attached to a login stay with it.'
+              : 'Logins, notes, cards, keys and standalone one-time codes in this vault.'
+          }
+          actions={
+            <Button size="sm" onClick={() => setShowNew(true)} aria-label="New item">
+              <Plus className="size-4" /> New item
+            </Button>
+          }
+        />
       </div>
-      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-        <ResizablePanel defaultSize="35%" minSize="25%">
-          <div className="flex h-full flex-col">
-            <div className="flex items-center gap-2 border-b p-3">
-              <div className="relative min-w-0 flex-1">
-                <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-                <Input
-                  ref={searchInput}
-                  placeholder="Search…"
-                  aria-label={filter === 'trash' ? 'Search trash titles' : 'Search items'}
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && items.length) {
-                      setSelected(items[0]);
-                    } else if (e.key === 'ArrowDown' && items.length) {
-                      e.preventDefault();
-                      const index = items.findIndex((item) => item.id === selected?.id);
-                      setSelected(items[Math.min(index + 1, items.length - 1)]);
-                    } else if (e.key === 'ArrowUp' && items.length) {
-                      e.preventDefault();
-                      const index = items.findIndex((item) => item.id === selected?.id);
-                      setSelected(items[Math.max(index - 1, 0)]);
-                    } else if (e.key === 'Escape') {
-                      setQuery('');
-                      searchInput.current?.blur();
-                    }
-                  }}
-                  className="pl-8"
-                />
-              </div>
-              <Button size="icon" onClick={() => setShowNew(true)} aria-label="New item">
-                <Plus className="size-4" />
-              </Button>
-            </div>
-            <div className="flex gap-1 border-b p-2">
-              {(['all', 'favorites', 'trash'] as Filter[]).map((f) => (
-                <Button
-                  key={f}
-                  variant={filter === f ? 'secondary' : 'ghost'}
-                  size="sm"
-                  onClick={() => setFilter(f)}
-                  aria-pressed={filter === f}
-                  className="capitalize"
-                >
-                  {f}
-                </Button>
-              ))}
-            </div>
-            {!loginsOnly && (
-              <div className="border-b px-3 py-2">
-                <label className="flex items-center gap-2 text-sm">
-                  <span className="shrink-0 text-muted-foreground">Type</span>
-                  <select
-                    className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1.5"
-                    aria-label="Item type"
-                    value={kind}
-                    onChange={(e) => setKind(e.target.value as ItemKind | 'all')}
-                  >
-                    <option value="all">All types</option>
-                    {ITEM_TYPES.map((entry) => (
-                      <option key={entry.value} value={entry.value}>
-                        {entry.label}
-                      </option>
+      <div ref={setSplit} className="min-h-0 flex-1">
+        <ResizablePanelGroup
+          key={narrow ? 'stacked' : 'columns'}
+          orientation={narrow ? 'vertical' : 'horizontal'}
+          className="h-full"
+        >
+          <ResizablePanel defaultSize={narrow ? '45%' : '35%'} minSize={narrow ? '25%' : '240px'}>
+            <div className="flex h-full flex-col">
+              <div className="flex flex-col gap-2 border-b p-3">
+                <InputGroup>
+                  <InputGroupAddon>
+                    <Search aria-hidden="true" className="size-4" />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    ref={searchInput}
+                    placeholder="Search…"
+                    aria-label={filter === 'trash' ? 'Search trash titles' : 'Search items'}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && items.length) {
+                        setSelected(items[0]);
+                      } else if (e.key === 'ArrowDown' && items.length) {
+                        e.preventDefault();
+                        const index = items.findIndex((item) => item.id === selected?.id);
+                        setSelected(items[Math.min(index + 1, items.length - 1)]);
+                      } else if (e.key === 'ArrowUp' && items.length) {
+                        e.preventDefault();
+                        const index = items.findIndex((item) => item.id === selected?.id);
+                        setSelected(items[Math.max(index - 1, 0)]);
+                      } else if (e.key === 'Escape') {
+                        setQuery('');
+                        searchInput.current?.blur();
+                      }
+                    }}
+                  />
+                  <InputGroupAddon align="inline-end">
+                    <Kbd>{navigator.userAgent.includes('Mac') ? '⌘F' : 'Ctrl F'}</Kbd>
+                  </InputGroupAddon>
+                </InputGroup>
+                <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)}>
+                  <TabsList aria-label="Show" className="w-full">
+                    {(['all', 'favorites', 'trash'] as Filter[]).map((f) => (
+                      <TabsTrigger key={f} value={f} className="flex-1 capitalize">
+                        {f}
+                      </TabsTrigger>
                     ))}
-                  </select>
-                </label>
+                  </TabsList>
+                </Tabs>
+                {!loginsOnly && (
+                  <Select value={kind} onValueChange={(value) => setKind(value as ItemKind | 'all')}>
+                    <SelectTrigger size="sm" aria-label="Item type">
+                      <SelectValue>
+                        {ITEM_TYPES.find((entry) => entry.value === kind)?.label ?? 'All types'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All types</SelectItem>
+                      {ITEM_TYPES.map((entry) => (
+                        <SelectItem key={entry.value} value={entry.value}>
+                          {entry.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
               </div>
-            )}
-            <ScrollArea className="flex-1">
-              <div className="flex flex-col p-2">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`flex rounded-md ${selected?.id === item.id ? 'bg-accent' : ''}`}
-                  >
-                    <button
-                      onClick={() => setSelected(item)}
-                      aria-pressed={selected?.id === item.id}
-                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+              <ScrollArea className="flex-1">
+                <div className="flex flex-col p-2">
+                  {items.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`flex rounded-md ${selected?.id === item.id ? 'bg-accent' : ''}`}
                     >
-                      <BrandGlyph name={item.title} icon={icons[item.title]} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{item.title}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {itemLabel(item.kind)}
+                      <button
+                        onClick={() => setSelected(item)}
+                        aria-pressed={selected?.id === item.id}
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                      >
+                        <BrandGlyph name={item.title} icon={icons[item.title]} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{item.title}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {itemLabel(item.kind)}
+                          </span>
                         </span>
-                      </span>
-                      {item.favorite && (
-                        <Star className="size-3.5 fill-yellow-400 text-yellow-400" />
+                        {item.favorite && (
+                          <Star className="size-3.5 fill-yellow-400 text-yellow-400" />
+                        )}
+                      </button>
+                      {filter === 'trash' && (
+                        <span className="flex gap-1">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void restore(item);
+                            }}
+                            aria-label={`Restore ${item.title}`}
+                          >
+                            <Undo2 className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void destroy(item);
+                            }}
+                            aria-label={`Delete ${item.title} forever`}
+                          >
+                            <Trash2 className="size-3.5 text-destructive" />
+                          </Button>
+                        </span>
                       )}
-                    </button>
-                    {filter === 'trash' && (
-                      <span className="flex gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void restore(item);
-                          }}
-                          aria-label={`Restore ${item.title}`}
-                        >
-                          <Undo2 className="size-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void destroy(item);
-                          }}
-                          aria-label={`Delete ${item.title} forever`}
-                        >
-                          <Trash2 className="size-3.5 text-destructive" />
-                        </Button>
-                      </span>
-                    )}
-                  </div>
-                ))}
-                {!items.length && (
-                  <div
-                    className="space-y-3 p-4 text-center text-sm text-muted-foreground"
-                    role="status"
-                  >
-                    <p>
-                      {loading
-                        ? 'Loading…'
-                        : query.trim()
-                          ? `No matches for “${query.trim()}” in ${vaultName}.`
-                          : filter === 'trash'
-                            ? `Trash is empty in ${vaultName}.`
-                            : filter === 'favorites'
-                              ? `No favorites in this view of ${vaultName}.`
-                              : `No ${loginsOnly ? 'passwords or logins' : kind === 'all' ? 'items' : itemLabel(kind).toLowerCase() + ' items'} saved in ${vaultName}.`}
-                    </p>
-                    {!loading &&
+                    </div>
+                  ))}
+                  {!items.length && (
+                    <EmptyState
+                      className="px-2"
+                      icon={query.trim() ? Search : filter === 'trash' ? Trash2 : KeyRound}
+                      title={
+                        loading
+                          ? 'Loading…'
+                          : query.trim()
+                            ? `No matches for “${query.trim()}” in ${vaultName}.`
+                            : filter === 'trash'
+                              ? `Trash is empty in ${vaultName}.`
+                              : filter === 'favorites'
+                                ? `No favorites in this view of ${vaultName}.`
+                                : `No ${loginsOnly ? 'passwords or logins' : kind === 'all' ? 'items' : itemLabel(kind).toLowerCase() + ' items'} saved in ${vaultName}.`
+                      }
+                      description={
+                        !loading && loginsOnly && filter === 'all' && !query.trim()
+                          ? 'Standalone one-time codes do not contain saved passwords.'
+                          : undefined
+                      }
+                    >
+                      {!loading &&
                       (query.trim() ? (
                         <Button variant="outline" size="sm" onClick={() => setQuery('')}>
                           Clear search
                         </Button>
                       ) : (
                         filter === 'all' && (
-                          <Button size="sm" onClick={() => setShowNew(true)}>
-                            {loginsOnly ? 'Add login' : 'Add item'}
-                          </Button>
+                          <>
+                            <Button size="sm" onClick={() => setShowNew(true)}>
+                              {loginsOnly ? 'Add login' : 'Add item'}
+                            </Button>
+                            {loginsOnly && (
+                              <Button variant="link" size="sm" onClick={onViewCodes}>
+                                View one-time codes
+                              </Button>
+                            )}
+                          </>
                         )
                       ))}
-                    {!loading && loginsOnly && filter === 'all' && !query.trim() && (
-                      <>
-                        <p>Standalone one-time codes do not contain saved passwords.</p>
-                        <Button variant="link" size="sm" onClick={onViewCodes}>
-                          View one-time codes
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            </ScrollArea>
-          </div>
-        </ResizablePanel>
-        <ResizableHandle withHandle />
-        <ResizablePanel defaultSize="65%">
-          {selected ? (
-            <ItemDetail
-              key={selected.id}
-              item={selected}
-              onChanged={onVaultChanged}
-              onDeleted={onVaultChanged}
-            />
-          ) : (
-            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-              Select an item to view its details
+                    </EmptyState>
+                  )}
+                </div>
+              </ScrollArea>
             </div>
-          )}
-        </ResizablePanel>
-        <NewItemDialog
-          open={showNew}
-          onOpenChange={setShowNew}
-          onCreated={onOpenItem}
-          onVaultChanged={onVaultChanged}
-        />
-      </ResizablePanelGroup>
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel defaultSize={narrow ? '55%' : '65%'}>
+            {selected ? (
+              <ItemDetail
+                key={selected.id}
+                item={selected}
+                onChanged={onVaultChanged}
+                onDeleted={onVaultChanged}
+              />
+            ) : (
+              <EmptyState
+                className="h-full"
+                icon={MousePointerClick}
+                title="Select an item to view its details"
+              />
+            )}
+          </ResizablePanel>
+          <NewItemDialog
+            open={showNew}
+            onOpenChange={setShowNew}
+            onCreated={onOpenItem}
+            onVaultChanged={onVaultChanged}
+          />
+        </ResizablePanelGroup>
+      </div>
     </div>
   );
 };

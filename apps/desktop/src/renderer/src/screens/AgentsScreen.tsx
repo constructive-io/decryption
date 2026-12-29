@@ -8,7 +8,7 @@ import {
   CardTitle,
 } from '@constructive-io/ui/card';
 import { Switch } from '@constructive-io/ui/switch';
-import { Copy } from 'lucide-react';
+import { Bot, Clock, Copy, History } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -20,6 +20,7 @@ import type {
   Grant,
 } from '../../../shared/api';
 import { AgentAccessControl } from '../components/AgentAccessControl';
+import { EmptyState, Page, PageHeader } from '../components/page';
 import { dcrypt } from '../lib/ipc';
 
 const EXAMPLE = 'dcrypt agent run --secret GITHUB_TOKEN=GitHub -- gh pr list';
@@ -135,8 +136,8 @@ export const AgentsScreen = () => {
           : 'Starting…';
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-      <h2 className="text-xl font-semibold">Agents</h2>
+    <Page>
+      <PageHeader title="Agents" description="Decide what programs on this computer may borrow." />
 
       <Card>
         <CardHeader>
@@ -202,9 +203,11 @@ export const AgentsScreen = () => {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {shared.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              Nothing yet. Open an item of your personal vault and set “Agents” to “Ask me”.
-            </p>
+            <EmptyState
+              icon={Bot}
+              title="Nothing shared yet"
+              description="Open an item of your personal vault and set “Agents” to “Ask me”."
+            />
           ) : (
             shared.map((entry) => (
               <div
@@ -245,9 +248,11 @@ export const AgentsScreen = () => {
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {grants.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              Nothing. Every request for an “Ask me” item will ask you first.
-            </p>
+            <EmptyState
+              icon={Clock}
+              title="Nothing allowed right now"
+              description="Every request for an “Ask me” item will ask you first."
+            />
           ) : (
             grants.map((grant) => (
               <div key={grant.id} className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
@@ -279,7 +284,7 @@ export const AgentsScreen = () => {
         </CardHeader>
         <CardContent className="flex flex-col gap-1">
           {activity.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No agent activity yet.</p>
+            <EmptyState icon={History} title="No agent activity yet." />
           ) : (
             activity.map((entry) => (
               <div key={entry.id} className="flex items-baseline gap-3 border-b py-1.5 text-sm last:border-0">
@@ -309,6 +314,6 @@ export const AgentsScreen = () => {
           )}
         </CardContent>
       </Card>
-    </div>
+    </Page>
   );
 };

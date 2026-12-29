@@ -16,10 +16,10 @@ import {
   DialogPanel,
   DialogTitle
 } from '@constructive-io/ui/dialog';
+import { Field, FieldLabel } from '@constructive-io/ui/field';
 import { Input } from '@constructive-io/ui/input';
-import { Label } from '@constructive-io/ui/label';
 import { Progress } from '@constructive-io/ui/progress';
-import { ArrowRight, Copy, FileUp, Plus } from 'lucide-react';
+import { ArrowRight, Copy, FileUp, Plus, Timer } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -27,6 +27,7 @@ import type { TotpEntry, VaultItem } from '../../../shared/api';
 import { formatOtpauthUri } from '../../../shared/otpauth';
 import { parseTotpJsonExport } from '../../../shared/totp-import';
 import { BrandGlyph, useBrandIcons } from '../components/BrandGlyph';
+import { EmptyState, Page, PageHeader } from '../components/page';
 import { copyWithTimeout, dcrypt } from '../lib/ipc';
 
 export const TotpScreen = ({
@@ -157,33 +158,31 @@ export const TotpScreen = ({
   };
 
   return (
-    <div className="flex h-full flex-col gap-4 overflow-y-auto p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold">One-time codes</h2>
-          <p className="text-sm text-muted-foreground">
-            Codes for signing in. A standalone code does not contain a password.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) void importJsonFile(file);
-            }}
-          />
-          <Button variant="outline" disabled={busy} onClick={() => setShowImport(true)}>
-            <FileUp className="size-4" /> Import authenticator codes
-          </Button>
-          <Button onClick={() => setShowAdd(true)}>
-            <Plus className="size-4" /> Add code
-          </Button>
-        </div>
-      </div>
+    <Page>
+      <input
+        ref={fileInput}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void importJsonFile(file);
+        }}
+      />
+      <PageHeader
+        title="One-time codes"
+        description="Codes for signing in. A standalone code does not contain a password."
+        actions={
+          <>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setShowImport(true)}>
+              <FileUp className="size-4" /> Import authenticator codes
+            </Button>
+            <Button size="sm" onClick={() => setShowAdd(true)}>
+              <Plus className="size-4" /> Add code
+            </Button>
+          </>
+        }
+      />
 
       {importedCount !== null && (
         <div
@@ -203,7 +202,7 @@ export const TotpScreen = ({
         Looking for a saved password? Go to Passwords &amp; logins
       </Button>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3">
         {entries.map((entry) => (
           <Card key={entry.item.id}>
             <CardHeader className="pb-2">
@@ -253,12 +252,12 @@ export const TotpScreen = ({
           </Card>
         ))}
         {!entries.length && (
-          <Card className="border-dashed">
-            <CardContent className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-              Add a code or import authenticator codes. Saved passwords are in Passwords &amp;
-              logins.
-            </CardContent>
-          </Card>
+          <EmptyState
+            className="col-span-full border"
+            icon={Timer}
+            title="No one-time codes yet"
+            description="Add a code or import authenticator codes. Saved passwords are in Passwords & logins."
+          />
         )}
       </div>
 
@@ -271,17 +270,17 @@ export const TotpScreen = ({
             </DialogDescription>
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="totp-name">Name</Label>
+            <Field>
+              <FieldLabel htmlFor="totp-name">Name</FieldLabel>
               <Input
                 id="totp-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="GitHub"
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="totp-secret">Secret</Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="totp-secret">Secret</FieldLabel>
               <Input
                 id="totp-secret"
                 value={secret}
@@ -289,10 +288,10 @@ export const TotpScreen = ({
                 placeholder="JBSWY3DPEHPK3PXP"
                 className="font-mono"
               />
-            </div>
+            </Field>
             <div className="flex gap-3">
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Label htmlFor="totp-digits">Digits</Label>
+              <Field className="flex-1">
+                <FieldLabel htmlFor="totp-digits">Digits</FieldLabel>
                 <Input
                   id="totp-digits"
                   type="number"
@@ -301,9 +300,9 @@ export const TotpScreen = ({
                   value={digits}
                   onChange={(e) => setDigits(e.target.value)}
                 />
-              </div>
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Label htmlFor="totp-period">Period (seconds)</Label>
+              </Field>
+              <Field className="flex-1">
+                <FieldLabel htmlFor="totp-period">Period (seconds)</FieldLabel>
                 <Input
                   id="totp-period"
                   type="number"
@@ -311,7 +310,7 @@ export const TotpScreen = ({
                   value={period}
                   onChange={(e) => setPeriod(e.target.value)}
                 />
-              </div>
+              </Field>
             </div>
           </DialogPanel>
           <DialogFooter>
@@ -343,7 +342,7 @@ export const TotpScreen = ({
               <FileUp className="size-4" />
               {busy ? 'Importing…' : 'Choose authenticator JSON file'}
             </Button>
-            <Label htmlFor="otpauth-uri">Or paste a single setup link (otpauth://)</Label>
+            <FieldLabel htmlFor="otpauth-uri">Or paste a single setup link (otpauth://)</FieldLabel>
             <Input
               id="otpauth-uri"
               value={uri}
@@ -362,6 +361,6 @@ export const TotpScreen = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 };

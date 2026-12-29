@@ -29,7 +29,7 @@ export const PasswordGenerator = ({ onGenerated }: { onGenerated: (value: string
           <Dices className="size-4" />
         </Button>
       </div>
-      <div className="flex items-center gap-6 text-sm">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm whitespace-nowrap">
         <div className="flex items-center gap-2">
           <Label htmlFor="gen-length">Length</Label>
           <Input

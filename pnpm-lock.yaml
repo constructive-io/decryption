@@ -5,7 +5,8 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  "@constructive-workspace/chrome>@constructive-workspace/core": github:constructive-io/constructive-workspace-starter#bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a&path:/packages/workspace
+  "@constructive-workspace/chrome>@constructive-workspace/core": github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace
+  "@constructive-workspace/chrome>@constructive-io/ui": ^0.26.0
 
 importers:
   .:
@@ -117,14 +118,14 @@ importers:
         specifier: ^1.6.0
         version: 1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       "@constructive-io/ui":
-        specifier: ^0.21.0
-        version: 0.21.0(6db2f99c73a26d6ac51cd94ac892e423)
+        specifier: ^0.26.0
+        version: 0.26.0(6db2f99c73a26d6ac51cd94ac892e423)
       "@constructive-workspace/chrome":
-        specifier: github:constructive-io/constructive-workspace-starter#bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a&path:/packages/workspace-chrome
-        version: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
+        specifier: github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace-chrome
+        version: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
       "@constructive-workspace/core":
-        specifier: github:constructive-io/constructive-workspace-starter#bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a&path:/packages/workspace
-        version: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a#path:/packages/workspace(react@19.2.8)
+        specifier: github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace
+        version: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace(react@19.2.8)
       "@electron-forge/cli":
         specifier: ^8.0.1
         version: 8.0.1(@types/react@19.2.17)
@@ -1151,10 +1152,10 @@ packages:
         integrity: sha512-Ulw749jjvgkBssx7ZFd52rnDMwn0JDGv4kDgLQyc8PKWLGZRbGDQUnNQSQX2/9HMiXdKtK+fS/IN4DcxtV2dHA==,
       }
 
-  "@constructive-io/data@0.11.3":
+  "@constructive-io/data@0.12.0":
     resolution:
       {
-        integrity: sha512-t4rRH4+uEbowiZt0hGW3dgK0oQsNYs+73eeF5eep+JDKcokp1qeNau2rBYcqRvohv1U+BqqXofXqSv4sF80v/g==,
+        integrity: sha512-7nkL5Z295JWWgpS3rjXxAXbPfDrsEFP7JVb23IRb/oJ5LBdr4XNnV0G/nYUrY4KzhCs40hYTQj8ZPQkDTOMiHw==,
       }
     engines: { node: ">=24.0.0" }
     peerDependencies:
@@ -1213,6 +1214,14 @@ packages:
         integrity: sha512-A1pu29lh5Wujfa7gra3v+Knfg7YKDMN5D7wrkaj+bmLc5kzMTJWAPa0k8HOGX1kR8tdABkzOOnl5ePFyFkWFTg==,
       }
 
+  "@constructive-io/integration-icons@0.2.0":
+    resolution:
+      {
+        integrity: sha512-+Q2YaS10SiN0jLDJrNdpOJ5syf6ZvjDyYwRKAPK+a6rr4x7iC4GYMmvi1RQdk99BnYKPc7aHIDTl35t97FQ+Pg==,
+      }
+    engines: { node: ">=18.0.0" }
+    hasBin: true
+
   "@constructive-io/llm-env@0.13.0":
     resolution:
       {
@@ -1249,10 +1258,10 @@ packages:
         integrity: sha512-texE00JvfCTuOaExm6rIZ+tKbFP9jRe7RGb3R9L+UqJCGTd+p7Ky7AU53Wy9KqA6ynknbZfetQapSHA/fFPeOg==,
       }
 
-  "@constructive-io/ui@0.21.0":
+  "@constructive-io/ui@0.26.0":
     resolution:
       {
-        integrity: sha512-EvJrOJns2USjXnPHc2nzJUDSiS1j5NRNfX+IHUp4SmIziucR5/N1YIqMza+zU7KdXn8SVZ/MNIuw9Pl3tCXCGg==,
+        integrity: sha512-0gl9OmggvACdLJPWLC/liO35sy2Vs4AL9G8Lvs2rf7WZF2clikfzqT3PTjHQWTqq5Px+OjW0I6MyYUp6f6Tx+A==,
       }
     engines: { node: ">=18.0.0" }
     peerDependencies:
@@ -1305,23 +1314,23 @@ packages:
         integrity: sha512-pFqPA4GiLteS6VMeVFLCZEk6JdONTT2Ji+f0ykm1ddSHbiKeqWTpa2AKC0FNxkAgEnaiBk7/LnS3NtWaPR7K2g==,
       }
 
-  "@constructive-workspace/chrome@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a#path:/packages/workspace-chrome":
+  "@constructive-workspace/chrome@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome":
     resolution:
       {
         gitHosted: true,
-        path: /packages/workspace-chrome,
-        tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a,
+        integrity: sha512-kVianKP6ojxBBg4ZrMcYw1XusAf9bVsXZ4lZAxYi5nfwSogNUwKyGw6y4HEY2QPmQa4fS/1waEu7Ak6BCLqnAg==,
+        tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b,
       }
     version: 0.0.0
     peerDependencies:
       react: ^19.0.0
 
-  "@constructive-workspace/core@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a#path:/packages/workspace":
+  "@constructive-workspace/core@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace":
     resolution:
       {
         gitHosted: true,
-        path: /packages/workspace,
-        tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a,
+        integrity: sha512-kVianKP6ojxBBg4ZrMcYw1XusAf9bVsXZ4lZAxYi5nfwSogNUwKyGw6y4HEY2QPmQa4fS/1waEu7Ak6BCLqnAg==,
+        tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b,
       }
     version: 0.0.0
     peerDependencies:
@@ -12046,12 +12055,6 @@ packages:
       }
     engines: { node: ^14.18.0 || >=16.0.0 }
 
-  tabbable@6.5.0:
-    resolution:
-      {
-        integrity: sha512-wieBHXygIm7OyQOu5hQlkk62/WyCFYGlWg7L6/ZCUZwx0o398Zkn4pVmMyfYhfMG8kGrj/Krt8eIk6UKC6VzwA==,
-      }
-
   tabbable@6.5.3:
     resolution:
       {
@@ -13539,7 +13542,7 @@ snapshots:
       mime-bytes: 0.30.0
       uuid-hash: 2.29.0
 
-  "@constructive-io/data@0.11.3(react@19.2.8)":
+  "@constructive-io/data@0.12.0(react@19.2.8)":
     dependencies:
       "@constructive-io/errors": 0.3.0
       ajv: 8.20.0
@@ -13634,6 +13637,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  "@constructive-io/integration-icons@0.2.0": {}
+
   "@constructive-io/llm-env@0.13.0": {}
 
   "@constructive-io/pnpm-policy@0.2.1": {}
@@ -13688,10 +13693,11 @@ snapshots:
 
   "@constructive-io/tabular-import@0.4.0": {}
 
-  "@constructive-io/ui@0.21.0(6db2f99c73a26d6ac51cd94ac892e423)":
+  "@constructive-io/ui@0.26.0(6db2f99c73a26d6ac51cd94ac892e423)":
     dependencies:
       "@base-ui/react": 1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      "@constructive-io/data": 0.11.3(react@19.2.8)
+      "@constructive-io/data": 0.12.0(react@19.2.8)
+      "@constructive-io/integration-icons": 0.2.0
       "@constructive-io/tabular-import": 0.4.0
       "@internationalized/date": 3.12.2
       "@remixicon/react": 4.9.0(react@19.2.8)
@@ -13722,10 +13728,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ? "@constructive-workspace/chrome@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))"
+  ? "@constructive-workspace/chrome@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))"
   : dependencies:
-      "@constructive-io/ui": 0.21.0(6db2f99c73a26d6ac51cd94ac892e423)
-      "@constructive-workspace/core": https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a#path:/packages/workspace(react@19.2.8)
+      "@constructive-io/ui": 0.26.0(6db2f99c73a26d6ac51cd94ac892e423)
+      "@constructive-workspace/core": https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace(react@19.2.8)
       lucide-react: 0.577.0(react@19.2.8)
       motion: 13.5.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       react: 19.2.8
@@ -13752,7 +13758,7 @@ snapshots:
       - tailwindcss
       - vaul
 
-  "@constructive-workspace/core@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/bbd8b0f9e83ba2f57ae1177dddbc3ef4b86ab31a#path:/packages/workspace(react@19.2.8)":
+  "@constructive-workspace/core@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace(react@19.2.8)":
     optionalDependencies:
       react: 19.2.8
 
@@ -14288,7 +14294,7 @@ snapshots:
       "@floating-ui/utils": 0.2.12
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
-      tabbable: 6.5.0
+      tabbable: 6.5.3
 
   "@floating-ui/utils@0.2.12": {}
 
@@ -21173,8 +21179,6 @@ snapshots:
   synckit@0.11.13:
     dependencies:
       "@pkgr/core": 0.3.6
-
-  tabbable@6.5.0: {}
 
   tabbable@6.5.3: {}
 
