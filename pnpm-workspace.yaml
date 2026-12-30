@@ -5,7 +5,7 @@ packages:
 
 overrides:
   '@constructive-workspace/chrome>@constructive-workspace/core': 'github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace'
-  '@constructive-workspace/chrome>@constructive-io/ui': '^0.26.0'
+  '@constructive-workspace/chrome>@constructive-io/ui': '^0.27.0'
 
 # Managed by pnpm-policy — run `pnpm-policy generate` after editing pnpm-policy.yaml.
 
@@ -13,11 +13,12 @@ overrides:
 # Most malicious releases are found and yanked well inside that window.
 minimumReleaseAge: 2880
 
-# Exempt from the wait: 6 scope glob(s), 50 first-party package(s).
+# Exempt from the wait: 7 scope glob(s), 54 first-party package(s).
 # First-party membership comes from what pyramation publishes on npm — waiting on your own release protects nothing.
 minimumReleaseAgeExclude:
   - "@constructive-db/*"
   - "@constructive-io/*"
+  - "@latex-kit/*"
   - "@launchql/*"
   - "@pgpm/*"
   - "@pgpmjs/*"
@@ -26,6 +27,8 @@ minimumReleaseAgeExclude:
   - "@agentic-kit/ollama"
   - "@agentic-kit/protocol"
   - appstash
+  - blocks-renderer
+  - blocks-schema
   - csv-to-pg
   - etag-hash
   - find-and-require-package-json
@@ -51,6 +54,8 @@ minimumReleaseAgeExclude:
   - graphile-upload-plugin
   - inflekt
   - inquirerer
+  - json-renderer
+  - json-schema-to-blocks
   - komoji
   - libpg-query
   - makage

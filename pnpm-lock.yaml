@@ -6,14 +6,14 @@ settings:
 
 overrides:
   "@constructive-workspace/chrome>@constructive-workspace/core": github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace
-  "@constructive-workspace/chrome>@constructive-io/ui": ^0.26.0
+  "@constructive-workspace/chrome>@constructive-io/ui": ^0.27.0
 
 importers:
   .:
     devDependencies:
       "@constructive-io/pnpm-policy":
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.5.1
+        version: 0.5.1
       "@eslint/js":
         specifier: ^10.0.1
         version: 10.0.1(eslint@9.39.5(jiti@2.7.0))
@@ -118,11 +118,11 @@ importers:
         specifier: ^1.6.0
         version: 1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       "@constructive-io/ui":
-        specifier: ^0.26.0
-        version: 0.26.0(6db2f99c73a26d6ac51cd94ac892e423)
+        specifier: ^0.27.0
+        version: 0.27.0(fde79d81d6e807dec2927fcd8270677e)
       "@constructive-workspace/chrome":
         specifier: github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace-chrome
-        version: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
+        version: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@constructive-io/tabular-import@0.4.0)(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))
       "@constructive-workspace/core":
         specifier: github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace
         version: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace(react@19.2.8)
@@ -183,6 +183,9 @@ importers:
       electron-vite:
         specifier: ^5.0.0
         version: 5.0.0(vite@7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0))
+      jsdom:
+        specifier: ^26.1.0
+        version: 26.1.0
       lucide-react:
         specifier: ^0.577.0
         version: 0.577.0(react@19.2.8)
@@ -230,7 +233,7 @@ importers:
         version: 7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0)
       vitest:
         specifier: ^4.1.10
-        version: 4.1.10(@types/node@20.19.43)(vite@7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0))
+        version: 4.1.10(@types/node@20.19.43)(jsdom@26.1.0)(vite@7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0))
 
   packages/accounts:
     dependencies:
@@ -654,6 +657,12 @@ packages:
         integrity: sha512-GZdcaU9RV2Gn9SAg1hcsSoQ4nIWZfutPqIvxayUYsOzfBPJioJ+aQIXnMJiGDz+35Gg2pskkPxioYnSblPELEw==,
       }
     engines: { node: ">=18" }
+
+  "@asamuzakjp/css-color@3.2.0":
+    resolution:
+      {
+        integrity: sha512-K1A6z8tS3XsmCMM86xoWdn7Fkdn9m6RSVtocUrJYIwZnFVkng/PvkEoWtOWmP+Scc6saYWHWZYbndEEXxl24jw==,
+      }
 
   "@aws-sdk/checksums@3.1000.26":
     resolution:
@@ -1152,28 +1161,10 @@ packages:
         integrity: sha512-Ulw749jjvgkBssx7ZFd52rnDMwn0JDGv4kDgLQyc8PKWLGZRbGDQUnNQSQX2/9HMiXdKtK+fS/IN4DcxtV2dHA==,
       }
 
-  "@constructive-io/data@0.12.0":
-    resolution:
-      {
-        integrity: sha512-7nkL5Z295JWWgpS3rjXxAXbPfDrsEFP7JVb23IRb/oJ5LBdr4XNnV0G/nYUrY4KzhCs40hYTQj8ZPQkDTOMiHw==,
-      }
-    engines: { node: ">=24.0.0" }
-    peerDependencies:
-      react: ">=18.0.0"
-    peerDependenciesMeta:
-      react:
-        optional: true
-
   "@constructive-io/errors@0.10.0":
     resolution:
       {
         integrity: sha512-AFMvEcT7mqHBlqTJytJVvzmGdio2ys1uG4E9d0qF5wz+sdLwBMdEl8TBbxuBieSQgZAMAUoYOynCIrbwWtwArw==,
-      }
-
-  "@constructive-io/errors@0.3.0":
-    resolution:
-      {
-        integrity: sha512-pgSKu03a5zbSSVg0dfik25m+1wJd1CmKGKhjgZYGCHfz5VpKrXDaMS/3Kt4b7tEXAIDvNaHEPvzG0mIxHrK5qQ==,
       }
 
   "@constructive-io/errors@0.30.2":
@@ -1214,24 +1205,16 @@ packages:
         integrity: sha512-A1pu29lh5Wujfa7gra3v+Knfg7YKDMN5D7wrkaj+bmLc5kzMTJWAPa0k8HOGX1kR8tdABkzOOnl5ePFyFkWFTg==,
       }
 
-  "@constructive-io/integration-icons@0.2.0":
-    resolution:
-      {
-        integrity: sha512-+Q2YaS10SiN0jLDJrNdpOJ5syf6ZvjDyYwRKAPK+a6rr4x7iC4GYMmvi1RQdk99BnYKPc7aHIDTl35t97FQ+Pg==,
-      }
-    engines: { node: ">=18.0.0" }
-    hasBin: true
-
   "@constructive-io/llm-env@0.13.0":
     resolution:
       {
         integrity: sha512-umRrIxwa3nWpZwh+7Q25WvXRa8Thc5umDH2ZcHRCW+c6jtPvynOGfs+AWHDw3y3D8vlyiCuIPFyNkddvrS/Lgg==,
       }
 
-  "@constructive-io/pnpm-policy@0.2.1":
+  "@constructive-io/pnpm-policy@0.5.1":
     resolution:
       {
-        integrity: sha512-tAgH3Zgwn2shQXGlfl5zxmtY/tyZw9jYX7QAOFMp5ALKSrxO5xsxZQmckwMqOeHyyV/MZJWzIZ4t/QYznJeVmw==,
+        integrity: sha512-GCphcsJALxLJin0m7ng6yj/Wo46wtKD0t9iJY4zsOdceQRi3G6sPBr3/eaAKD5x+egy8C9HM1kJe+Mv9aay6/A==,
       }
 
   "@constructive-io/s3-streamer@2.40.0":
@@ -1258,15 +1241,19 @@ packages:
         integrity: sha512-texE00JvfCTuOaExm6rIZ+tKbFP9jRe7RGb3R9L+UqJCGTd+p7Ky7AU53Wy9KqA6ynknbZfetQapSHA/fFPeOg==,
       }
 
-  "@constructive-io/ui@0.26.0":
+  "@constructive-io/ui@0.27.0":
     resolution:
       {
-        integrity: sha512-0gl9OmggvACdLJPWLC/liO35sy2Vs4AL9G8Lvs2rf7WZF2clikfzqT3PTjHQWTqq5Px+OjW0I6MyYUp6f6Tx+A==,
+        integrity: sha512-QLCESxRXt7XC8nHAPca2an0qOm5NQv31VJePA+PP7h+cuRf2R9quTNuDs2PebIdelcD9VGsksNvk0Aszj1uT6w==,
       }
     engines: { node: ">=18.0.0" }
     peerDependencies:
       "@base-ui/react": ^1.0.0
+      "@constructive-forms/country-flags": ^0.2.0
+      "@constructive-io/data": ^0.13.0
+      "@constructive-io/integration-icons": ^0.3.0
       "@constructive-io/react": ^1.24.0
+      "@constructive-io/tabular-import": ^0.4.0
       "@internationalized/date": ^3.0.0
       "@pierre/diffs": ~1.5.2
       "@remixicon/react": ^4.0.0
@@ -1289,7 +1276,15 @@ packages:
       tailwindcss: ^4.0.0
       vaul: ^1.0.0
     peerDependenciesMeta:
+      "@constructive-forms/country-flags":
+        optional: true
+      "@constructive-io/data":
+        optional: true
+      "@constructive-io/integration-icons":
+        optional: true
       "@constructive-io/react":
+        optional: true
+      "@constructive-io/tabular-import":
         optional: true
       "@pierre/diffs":
         optional: true
@@ -1345,6 +1340,49 @@ packages:
         integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==,
       }
     engines: { node: ">=12" }
+
+  "@csstools/color-helpers@5.1.0":
+    resolution:
+      {
+        integrity: sha512-S11EXWJyy0Mz5SYvRmY8nJYTFFd1LCNV+7cXyAgQtOOuzb4EsgfqDufL+9esx72/eLhsRdGZwaldu/h+E4t4BA==,
+      }
+    engines: { node: ">=18" }
+
+  "@csstools/css-calc@2.1.4":
+    resolution:
+      {
+        integrity: sha512-3N8oaj+0juUw/1H3YwmDDJXCgTB1gKU6Hc/bB502u9zR0q2vd786XJH9QfrKIEgFlZmhZiq6epXl4rHqhzsIgQ==,
+      }
+    engines: { node: ">=18" }
+    peerDependencies:
+      "@csstools/css-parser-algorithms": ^3.0.5
+      "@csstools/css-tokenizer": ^3.0.4
+
+  "@csstools/css-color-parser@3.1.0":
+    resolution:
+      {
+        integrity: sha512-nbtKwh3a6xNVIp/VRuXV64yTKnb1IjTAEEh3irzS+HkKjAOYLTGNb9pmVNntZ8iVBHcWDA2Dof0QtPgFI1BaTA==,
+      }
+    engines: { node: ">=18" }
+    peerDependencies:
+      "@csstools/css-parser-algorithms": ^3.0.5
+      "@csstools/css-tokenizer": ^3.0.4
+
+  "@csstools/css-parser-algorithms@3.0.5":
+    resolution:
+      {
+        integrity: sha512-DaDeUkXZKjdGhgYaHNJTV9pV7Y9B3b644jCLs9Upc3VeNGg6LWARAT6O+Q+/COo+2gg/bM5rhpMAtf70WqfBdQ==,
+      }
+    engines: { node: ">=18" }
+    peerDependencies:
+      "@csstools/css-tokenizer": ^3.0.4
+
+  "@csstools/css-tokenizer@3.0.4":
+    resolution:
+      {
+        integrity: sha512-Vd/9EVDiu6PPJt9yAh6roZP6El1xHrdvIVGjyBsHR0RYwNHgL7FJPyIIW4fANJNG6FtyZfvlRPpFI4ZM/lubvw==,
+      }
+    engines: { node: ">=18" }
 
   "@dataplan/json@1.0.1":
     resolution:
@@ -5407,6 +5445,22 @@ packages:
         integrity: sha512-1W07cM9gS6DcLperZfFSj+bWLtaPGSOHWhPiGzXmvVJbRLdG82sH/Kn8EtW1VqWVA54AKf2h5k5BbnIbwF3h6w==,
       }
 
+  blocks-renderer@0.6.0:
+    resolution:
+      {
+        integrity: sha512-jCJGnzoFIRCfs6KM+WFdbFWw1gUnkuMLrzX+kPzFBoQDRPU7dUGLen/ZVknSCRPq7KZEkrgChCt5pPqr0ZmcIw==,
+      }
+    engines: { node: ">=24.0.0" }
+    peerDependencies:
+      react: ^18.0.0 || ^19.0.0
+
+  blocks-schema@0.6.0:
+    resolution:
+      {
+        integrity: sha512-ehxF6hRB1djwT5Xi9ZCFBKgbJP2QQQtNPDV6Oi3JQlMWDTDrBlGJXmXCIdKc3vKX2OiarcG4hFzJnhLlfEj2JA==,
+      }
+    engines: { node: ">=24.0.0" }
+
   body-parser@2.3.0:
     resolution:
       {
@@ -6134,6 +6188,13 @@ packages:
     engines: { node: ">=4" }
     hasBin: true
 
+  cssstyle@4.6.0:
+    resolution:
+      {
+        integrity: sha512-2z+rWdzbbSZv6/rhtvzvqeZQHrBaqgogqt85sqFNbabZOuFbCVFb8kPeEtZjiKkbrm395irpNKiYeFeLiQnFPg==,
+      }
+    engines: { node: ">=18" }
+
   csstype@3.2.3:
     resolution:
       {
@@ -6240,6 +6301,13 @@ packages:
       }
     engines: { node: ">=8" }
 
+  data-urls@5.0.0:
+    resolution:
+      {
+        integrity: sha512-ZYP5VBHshaDAiVZxjbRVcFJpc+4xGgT0bK3vzy1HLN8jTO975HEbuYzZJcHoQEY5K1a0z8YayJkyVETa08eNTg==,
+      }
+    engines: { node: ">=18" }
+
   dateformat@3.0.3:
     resolution:
       {
@@ -6277,6 +6345,12 @@ packages:
         integrity: sha512-z2S+W9X73hAUUki+N+9Za2lBlun89zigOyGrsax+KUQ6wKW4ZoWpEYBkGhQjwAjjDCkWxhY0VKEhk8wzY7F5cA==,
       }
     engines: { node: ">=0.10.0" }
+
+  decimal.js@10.6.0:
+    resolution:
+      {
+        integrity: sha512-YpgQiITW3JXGntzdUmyUR1V812Hn8T1YVXhCu+wO3OpS4eU9l4YdD3qjyiKdV6mvV29zapkMeD390UVEf2lkUg==,
+      }
 
   decompress-response@6.0.0:
     resolution:
@@ -6579,6 +6653,13 @@ packages:
     resolution:
       {
         integrity: sha512-V0hjH4dGPh9Ao5p0MoRY6BVqtwCjhz6vI5LT8AJ55H+4g9/4vbHx1I54fS0XuclLhDHArPQCiMjDxjaL8fPxhw==,
+      }
+    engines: { node: ">=0.12" }
+
+  entities@6.0.1:
+    resolution:
+      {
+        integrity: sha512-aN97NXWF6AWBTahfVOIrB/NShkzi5H7F9r1s9mD3cDj4Ko5f2qhhVoYMibXF7GlLveb/D2ioWay8lxI97Ven3g==,
       }
     engines: { node: ">=0.12" }
 
@@ -8047,6 +8128,13 @@ packages:
       }
     engines: { node: ^16.14.0 || >=18.0.0 }
 
+  html-encoding-sniffer@4.0.0:
+    resolution:
+      {
+        integrity: sha512-Y22oTqIU4uuPgEemfz7NDJz6OeKf12Lsu+QC+s3BVpda64lTiMYCyGwg5ki4vFxkMwQdeZDl2adZoqUgdFuTgQ==,
+      }
+    engines: { node: ">=18" }
+
   html-escaper@2.0.2:
     resolution:
       {
@@ -8214,12 +8302,6 @@ packages:
         integrity: sha512-+Bg3+kg+J6JUWn8J6bzFmOWkTQ6L/NHfDRSYU+EVvuKHDxUDHAXgqixHfVlzuBQaPOTac8hn43aPhMNk6rMe3g==,
       }
     engines: { node: ">=18.0.0" }
-
-  inflekt@0.5.1:
-    resolution:
-      {
-        integrity: sha512-dEKA3BN8FcXAIhr6LZUe+9CoyaumShaFnDXbMTGB7Lo3srsTdixHR7E+onY0EIfan3wwhf2jQEyHdCnjm4sHAw==,
-      }
 
   inflekt@0.8.1:
     resolution:
@@ -8445,6 +8527,12 @@ packages:
         integrity: sha512-h5PpgXkWitc38BBMYawTYMWJHFZJVnBquFE57xFpjB8pJFiF6gZ+bU+WyI/yqXiFR5mdLsgYNaPe8uao6Uv9Og==,
       }
     engines: { node: ">=0.10.0" }
+
+  is-potential-custom-element-name@1.0.1:
+    resolution:
+      {
+        integrity: sha512-bCYeRA2rVibKZd+s2625gGnGF/t7DSqDs4dP7CrLA1m7jKWz6pps0LpYLJN8Q64HtmPKJ1hrN3nzPNKFEKOUiQ==,
+      }
 
   is-primitive@3.0.1:
     resolution:
@@ -8866,6 +8954,18 @@ packages:
       }
     hasBin: true
 
+  jsdom@26.1.0:
+    resolution:
+      {
+        integrity: sha512-Cvc9WUhxSMEo4McES3P7oK3QaXldCfNWp7pl2NNeiIFlCoLr3kfq9kb1fxftiwk1FLV7CvpvDfonxtzUDeSOPg==,
+      }
+    engines: { node: ">=18" }
+    peerDependencies:
+      canvas: ^3.0.0
+    peerDependenciesMeta:
+      canvas:
+        optional: true
+
   jsesc@3.1.0:
     resolution:
       {
@@ -8898,6 +8998,20 @@ packages:
         integrity: sha512-fi0NG4bPjCHunUJffmLd0gxssIgkNmArMvis4iNah6Owg1MCJjWhEcDLmsK6iGkJq3tHwbDkTlce70/tmXN4cQ==,
       }
     engines: { node: ^14.17.0 || ^16.13.0 || >=18.0.0 }
+
+  json-renderer@0.5.0:
+    resolution:
+      {
+        integrity: sha512-1N/JC/IrFdZOerBkE6rFfajJLAu3D0TQQeNz7tRSmybtTXCwi+810eGGqEv1Hu/5qV1fZaWkVMbMMcPq1s7veg==,
+      }
+    engines: { node: ">=24.0.0" }
+
+  json-schema-to-blocks@0.6.0:
+    resolution:
+      {
+        integrity: sha512-sqSmX9GirZiBeDvuf33pNpCX9E0QK5UyQja+Ezbg2GdOGpp1faH0XUGkEd07riMZyoVDunma23MRtLBXxuiaAQ==,
+      }
+    engines: { node: ">=24.0.0" }
 
   json-schema-traverse@0.4.1:
     resolution:
@@ -10106,6 +10220,12 @@ packages:
         integrity: sha512-2vPPEi+Z7WqML2jZYddDIfy5Dqb0r2fze2zTxNNknZaFpVHU3mFB3R+DWeJWGVx0ecvttSGlJTI+WG+8Z4cDWw==,
       }
 
+  nwsapi@2.2.28:
+    resolution:
+      {
+        integrity: sha512-IlVB7OS7qrOsVYlpnFIkETjMwT9jwvmocJmmM+GZU/PAB3uGi9Ezd7vcWhWBUnSc0ya4ppmQITOyP1ez9gg8cg==,
+      }
+
   nx@20.8.4:
     resolution:
       {
@@ -10415,6 +10535,12 @@ packages:
     resolution:
       {
         integrity: sha512-xDvOoLU5XRrcOZvnI6b8zA6n9O9ejNk/GExuz1yBuWUGn9KA97GI6HTs6u02wKara1CeVmZhH+0TZFdWScR89w==,
+      }
+
+  parse5@7.3.0:
+    resolution:
+      {
+        integrity: sha512-IInvU7fabl34qmi9gY8XOVxhYyMyuH2xUNpb2q8/Y+7552KlejkRvqvD19nMoUW/uQGGbqNpA6Tufu5FL5BZgw==,
       }
 
   parseurl@1.3.3:
@@ -11479,6 +11605,12 @@ packages:
       }
     engines: { node: ">= 18" }
 
+  rrweb-cssom@0.8.0:
+    resolution:
+      {
+        integrity: sha512-guoltQEx+9aMf2gDZ0s62EcV8lsXR+0w8915TC3ITdn2YueuNjdAYh/levpU9nFaoChh9RUS5ZdQMrKfVEN9tw==,
+      }
+
   run-async@2.4.1:
     resolution:
       {
@@ -11549,6 +11681,13 @@ packages:
       {
         integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==,
       }
+
+  saxes@6.0.0:
+    resolution:
+      {
+        integrity: sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==,
+      }
+    engines: { node: ">=v12.22.7" }
 
   scheduler@0.27.0:
     resolution:
@@ -12048,6 +12187,12 @@ packages:
       }
     engines: { node: ">= 0.4" }
 
+  symbol-tree@3.2.4:
+    resolution:
+      {
+        integrity: sha512-9QNk5KwDF+Bvz+PyObkmSYjI5ksVUYtjW7AU22r2NKcfLJcXp96hkDWU3+XndOsUb+AQ9QhfzfCT2O+CNWT5Tw==,
+      }
+
   synckit@0.11.13:
     resolution:
       {
@@ -12190,6 +12335,19 @@ packages:
       }
     engines: { node: ">=14.0.0" }
 
+  tldts-core@6.1.86:
+    resolution:
+      {
+        integrity: sha512-Je6p7pkk+KMzMv2XXKmAE3McmolOQFdxkKw0R8EYNr7sELW46JqnNeTX8ybPiQgvg1ymCoF8LXs5fzFaZvJPTA==,
+      }
+
+  tldts@6.1.86:
+    resolution:
+      {
+        integrity: sha512-WMi/OQ2axVTf/ykqCQgXiIct+mSQDFdH2fkwhPwgEwvJ1kSzZRiinb0zF2Xb8u4+OqPChmyI6MEu4EezNJz+FQ==,
+      }
+    hasBin: true
+
   tmp@0.2.7:
     resolution:
       {
@@ -12230,11 +12388,25 @@ packages:
       }
     engines: { node: ">=0.6" }
 
+  tough-cookie@5.1.2:
+    resolution:
+      {
+        integrity: sha512-FVDYdxtnj0G6Qm/DhNPSb8Ju59ULcup3tuJxkFb5K8Bv2pUXILbf0xZWU8PX8Ov19OXljbUyveOFwRMwkXzO+A==,
+      }
+    engines: { node: ">=16" }
+
   tr46@0.0.3:
     resolution:
       {
         integrity: sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==,
       }
+
+  tr46@5.1.1:
+    resolution:
+      {
+        integrity: sha512-hdF5ZgjTqgAntKkklYw0R03MG2x/bSzTtkxmIRw/sTNV8YXsCJ1tfLAX23lhxhHJlEf3CRCOCGGWw3vI3GaSPw==,
+      }
+    engines: { node: ">=18" }
 
   transliteration@2.6.1:
     resolution:
@@ -12747,6 +12919,13 @@ packages:
         integrity: sha512-8TsGPNMIMiiBdkORgRSvLjuiEIiAFtO+KssmYWxQ+uSVvlf7RjK8YKCOjPzZ+YA04jXEV7+7LvkSmHkhpNS99g==,
       }
 
+  w3c-xmlserializer@5.0.0:
+    resolution:
+      {
+        integrity: sha512-o8qghlI8NZHU1lLPrpi2+Uq7abh4GGPpYANlalzWxyWteJOCsr/P+oPBA49TOLu5FTZO4d3F9MnWJfiMo4BkmA==,
+      }
+    engines: { node: ">=18" }
+
   walk-up-path@3.0.1:
     resolution:
       {
@@ -12770,6 +12949,35 @@ packages:
       {
         integrity: sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==,
       }
+
+  webidl-conversions@7.0.0:
+    resolution:
+      {
+        integrity: sha512-VwddBukDzu71offAQR975unBIGqfKZpM+8ZX6ySk8nYhVoo5CYaZyzt3YBvYtRtO+aoGlqxPg/B87NGVZ/fu6g==,
+      }
+    engines: { node: ">=12" }
+
+  whatwg-encoding@3.1.1:
+    resolution:
+      {
+        integrity: sha512-6qN4hJdMwfYBtE3YBTTHhoeuUrDBPZmbQaxWAqSALV/MeEnR5z1xd8UKud2RAkFoPkmB+hli1TZSnyi84xz1vQ==,
+      }
+    engines: { node: ">=18" }
+    deprecated: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+
+  whatwg-mimetype@4.0.0:
+    resolution:
+      {
+        integrity: sha512-QaKxh0eNIi2mE9p2vEdzfagOKHCcj1pJ56EEHGQOVxp8r9/iszLUUV7v89x9O1p/T+NlTM5W7jW6+cz4Fq1YVg==,
+      }
+    engines: { node: ">=18" }
+
+  whatwg-url@14.2.0:
+    resolution:
+      {
+        integrity: sha512-De72GdQZzNTUBBChsXueQUnPKDkg/5A5zp7pFDuQAj5UFoENpiACU0wlCvzpAGnTkj++ihpKwKyYewn/XNUbKw==,
+      }
+    engines: { node: ">=18" }
 
   whatwg-url@5.0.0:
     resolution:
@@ -12918,12 +13126,25 @@ packages:
       utf-8-validate:
         optional: true
 
+  xml-name-validator@5.0.0:
+    resolution:
+      {
+        integrity: sha512-EvGK8EJ3DhaHfbRlETOWAS5pO9MZITeauHKJyb8wyajUfQUenkIg2MvLDTZ4T/TgIcm3HU0TFBgWWboAZ30UHg==,
+      }
+    engines: { node: ">=18" }
+
   xmlbuilder@15.1.1:
     resolution:
       {
         integrity: sha512-yMqGBqtXyeN1e3TGYvgNgDVZ3j84W4cwkOXQswghol6APgZWaff9lnbvN7MHYJOiXsvGPXtjTYJEiC9J2wv9Eg==,
       }
     engines: { node: ">=8.0" }
+
+  xmlchars@2.2.0:
+    resolution:
+      {
+        integrity: sha512-JZnDKK8B0RCDw84FNdDAIpZK+JuJw+s7Lz8nksI7SIuU3UXJJslUthsi+uWBUYOwPFwW7W7PRLRfUKpxjtjFCw==,
+      }
 
   xtend@4.0.2:
     resolution:
@@ -13052,6 +13273,12 @@ packages:
         integrity: sha512-0LPOt3AxKqMdFBZA3HBAt/t/8vIKq7VaQYbuA8WxCgung+p9TVyKRYdpvCb80HcdTN2NkbIKbhNwKUfm3tQywQ==,
       }
 
+  zod@4.6.7:
+    resolution:
+      {
+        integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==,
+      }
+
   zustand@4.5.7:
     resolution:
       {
@@ -13115,6 +13342,14 @@ snapshots:
     dependencies:
       ansi-styles: 6.2.3
       is-fullwidth-code-point: 5.1.0
+
+  "@asamuzakjp/css-color@3.2.0":
+    dependencies:
+      "@csstools/css-calc": 2.1.4(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)
+      "@csstools/css-color-parser": 3.1.0(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)
+      "@csstools/css-parser-algorithms": 3.0.5(@csstools/css-tokenizer@3.0.4)
+      "@csstools/css-tokenizer": 3.0.4
+      lru-cache: 10.4.3
 
   "@aws-sdk/checksums@3.1000.26":
     dependencies:
@@ -13542,18 +13777,7 @@ snapshots:
       mime-bytes: 0.30.0
       uuid-hash: 2.29.0
 
-  "@constructive-io/data@0.12.0(react@19.2.8)":
-    dependencies:
-      "@constructive-io/errors": 0.3.0
-      ajv: 8.20.0
-      graphql: 16.13.0
-      inflekt: 0.5.1
-    optionalDependencies:
-      react: 19.2.8
-
   "@constructive-io/errors@0.10.0": {}
-
-  "@constructive-io/errors@0.3.0": {}
 
   "@constructive-io/errors@0.30.2": {}
 
@@ -13637,11 +13861,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  "@constructive-io/integration-icons@0.2.0": {}
-
   "@constructive-io/llm-env@0.13.0": {}
 
-  "@constructive-io/pnpm-policy@0.2.1": {}
+  "@constructive-io/pnpm-policy@0.5.1": {}
 
   "@constructive-io/s3-streamer@2.40.0":
     dependencies:
@@ -13691,21 +13913,22 @@ snapshots:
       - utf-8-validate
       - ws
 
-  "@constructive-io/tabular-import@0.4.0": {}
+  "@constructive-io/tabular-import@0.4.0":
+    optional: true
 
-  "@constructive-io/ui@0.26.0(6db2f99c73a26d6ac51cd94ac892e423)":
+  "@constructive-io/ui@0.27.0(fde79d81d6e807dec2927fcd8270677e)":
     dependencies:
       "@base-ui/react": 1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      "@constructive-io/data": 0.12.0(react@19.2.8)
-      "@constructive-io/integration-icons": 0.2.0
-      "@constructive-io/tabular-import": 0.4.0
       "@internationalized/date": 3.12.2
       "@remixicon/react": 4.9.0(react@19.2.8)
       "@use-gesture/react": 10.3.1(react@19.2.8)
       "@xyflow/react": 12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      blocks-renderer: 0.6.0(react@19.2.8)
+      blocks-schema: 0.6.0
       class-variance-authority: 0.7.1
       clsx: 2.1.1
       cmdk: 1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      json-schema-to-blocks: 0.6.0
       lucide-react: 0.577.0(react@19.2.8)
       match-sorter: 8.3.0
       motion: 13.5.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -13719,6 +13942,8 @@ snapshots:
       tailwind-merge: 3.6.0
       tailwindcss: 4.3.3
       vaul: 1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+    optionalDependencies:
+      "@constructive-io/tabular-import": 0.4.0
 
   "@constructive-io/upload-names@2.29.0": {}
 
@@ -13728,9 +13953,9 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  ? "@constructive-workspace/chrome@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))"
+  ? "@constructive-workspace/chrome@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome(@base-ui/react@1.6.0(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(@constructive-io/tabular-import@0.4.0)(@internationalized/date@3.12.2)(@remixicon/react@4.9.0(react@19.2.8))(@use-gesture/react@10.3.1(react@19.2.8))(@xyflow/react@12.11.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(cmdk@1.1.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(match-sorter@8.3.0)(react-aria-components@1.19.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react-hook-form@7.83.0(react@19.2.8))(react-resizable-panels@4.28.1(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(sonner@2.0.7(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(tailwindcss@4.3.3)(vaul@1.1.2(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))"
   : dependencies:
-      "@constructive-io/ui": 0.26.0(6db2f99c73a26d6ac51cd94ac892e423)
+      "@constructive-io/ui": 0.27.0(fde79d81d6e807dec2927fcd8270677e)
       "@constructive-workspace/core": https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace(react@19.2.8)
       lucide-react: 0.577.0(react@19.2.8)
       motion: 13.5.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -13738,7 +13963,11 @@ snapshots:
       tabbable: 6.5.3
     transitivePeerDependencies:
       - "@base-ui/react"
+      - "@constructive-forms/country-flags"
+      - "@constructive-io/data"
+      - "@constructive-io/integration-icons"
       - "@constructive-io/react"
+      - "@constructive-io/tabular-import"
       - "@internationalized/date"
       - "@pierre/diffs"
       - "@remixicon/react"
@@ -13765,6 +13994,26 @@ snapshots:
   "@cspotcode/source-map-support@0.8.1":
     dependencies:
       "@jridgewell/trace-mapping": 0.3.9
+
+  "@csstools/color-helpers@5.1.0": {}
+
+  "@csstools/css-calc@2.1.4(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)":
+    dependencies:
+      "@csstools/css-parser-algorithms": 3.0.5(@csstools/css-tokenizer@3.0.4)
+      "@csstools/css-tokenizer": 3.0.4
+
+  "@csstools/css-color-parser@3.1.0(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)":
+    dependencies:
+      "@csstools/color-helpers": 5.1.0
+      "@csstools/css-calc": 2.1.4(@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4))(@csstools/css-tokenizer@3.0.4)
+      "@csstools/css-parser-algorithms": 3.0.5(@csstools/css-tokenizer@3.0.4)
+      "@csstools/css-tokenizer": 3.0.4
+
+  "@csstools/css-parser-algorithms@3.0.5(@csstools/css-tokenizer@3.0.4)":
+    dependencies:
+      "@csstools/css-tokenizer": 3.0.4
+
+  "@csstools/css-tokenizer@3.0.4": {}
 
   "@dataplan/json@1.0.1(grafast@1.1.1(graphql@16.13.0))":
     dependencies:
@@ -16566,6 +16815,17 @@ snapshots:
       inherits: 2.0.4
       readable-stream: 3.6.2
 
+  blocks-renderer@0.6.0(react@19.2.8):
+    dependencies:
+      blocks-schema: 0.6.0
+      json-renderer: 0.5.0
+      react: 19.2.8
+
+  blocks-schema@0.6.0:
+    dependencies:
+      json-renderer: 0.5.0
+      zod: 4.6.7
+
   body-parser@2.3.0:
     dependencies:
       bytes: 3.1.2
@@ -16983,6 +17243,11 @@ snapshots:
 
   cssesc@3.0.0: {}
 
+  cssstyle@4.6.0:
+    dependencies:
+      "@asamuzakjp/css-color": 3.2.0
+      rrweb-cssom: 0.8.0
+
   csstype@3.2.3: {}
 
   csv-parse@6.2.1: {}
@@ -17045,6 +17310,11 @@ snapshots:
 
   dargs@7.0.0: {}
 
+  data-urls@5.0.0:
+    dependencies:
+      whatwg-mimetype: 4.0.0
+      whatwg-url: 14.2.0
+
   dateformat@3.0.3: {}
 
   debounce-promise@3.1.2: {}
@@ -17059,6 +17329,8 @@ snapshots:
       map-obj: 1.0.1
 
   decamelize@1.2.0: {}
+
+  decimal.js@10.6.0: {}
 
   decompress-response@6.0.0:
     dependencies:
@@ -17213,6 +17485,8 @@ snapshots:
       ansi-colors: 4.1.3
 
   entities@4.5.0: {}
+
+  entities@6.0.1: {}
 
   env-paths@2.2.1: {}
 
@@ -18414,6 +18688,10 @@ snapshots:
     dependencies:
       lru-cache: 10.4.3
 
+  html-encoding-sniffer@4.0.0:
+    dependencies:
+      whatwg-encoding: 3.1.1
+
   html-escaper@2.0.2: {}
 
   http-cache-semantics@4.2.0: {}
@@ -18465,7 +18743,6 @@ snapshots:
   iconv-lite@0.6.3:
     dependencies:
       safer-buffer: 2.1.2
-    optional: true
 
   iconv-lite@0.7.3:
     dependencies:
@@ -18509,10 +18786,6 @@ snapshots:
   indent-string@5.0.0: {}
 
   inflection@3.0.2: {}
-
-  inflekt@0.5.1:
-    dependencies:
-      inflection: 3.0.2
 
   inflekt@0.8.1:
     dependencies:
@@ -18677,6 +18950,8 @@ snapshots:
   is-plain-object@2.0.4:
     dependencies:
       isobject: 3.0.1
+
+  is-potential-custom-element-name@1.0.1: {}
 
   is-primitive@3.0.1: {}
 
@@ -19105,6 +19380,33 @@ snapshots:
     dependencies:
       argparse: 2.0.1
 
+  jsdom@26.1.0:
+    dependencies:
+      cssstyle: 4.6.0
+      data-urls: 5.0.0
+      decimal.js: 10.6.0
+      html-encoding-sniffer: 4.0.0
+      http-proxy-agent: 7.0.2
+      https-proxy-agent: 7.0.6
+      is-potential-custom-element-name: 1.0.1
+      nwsapi: 2.2.28
+      parse5: 7.3.0
+      rrweb-cssom: 0.8.0
+      saxes: 6.0.0
+      symbol-tree: 3.2.4
+      tough-cookie: 5.1.2
+      w3c-xmlserializer: 5.0.0
+      webidl-conversions: 7.0.0
+      whatwg-encoding: 3.1.1
+      whatwg-mimetype: 4.0.0
+      whatwg-url: 14.2.0
+      ws: 8.21.3
+      xml-name-validator: 5.0.0
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
   jsesc@3.1.0: {}
 
   json-buffer@3.0.1: {}
@@ -19114,6 +19416,15 @@ snapshots:
   json-parse-even-better-errors@2.3.1: {}
 
   json-parse-even-better-errors@3.0.2: {}
+
+  json-renderer@0.5.0:
+    dependencies:
+      zod: 4.6.7
+
+  json-schema-to-blocks@0.6.0:
+    dependencies:
+      blocks-schema: 0.6.0
+      json-renderer: 0.5.0
 
   json-schema-traverse@0.4.1: {}
 
@@ -19883,6 +20194,8 @@ snapshots:
 
   nullthrows@1.1.1: {}
 
+  nwsapi@2.2.28: {}
+
   nx@20.8.4:
     dependencies:
       "@napi-rs/wasm-runtime": 0.2.4
@@ -20125,6 +20438,10 @@ snapshots:
   parse-url@8.1.0:
     dependencies:
       parse-path: 7.1.0
+
+  parse5@7.3.0:
+    dependencies:
+      entities: 6.0.1
 
   parseurl@1.3.3: {}
 
@@ -20805,6 +21122,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  rrweb-cssom@0.8.0: {}
+
   run-async@2.4.1: {}
 
   run-parallel@1.2.0:
@@ -20858,6 +21177,10 @@ snapshots:
   safe-buffer@5.2.1: {}
 
   safer-buffer@2.1.2: {}
+
+  saxes@6.0.0:
+    dependencies:
+      xmlchars: 2.2.0
 
   scheduler@0.27.0: {}
 
@@ -21176,6 +21499,8 @@ snapshots:
 
   supports-preserve-symlinks-flag@1.0.0: {}
 
+  symbol-tree@3.2.4: {}
+
   synckit@0.11.13:
     dependencies:
       "@pkgr/core": 0.3.6
@@ -21255,6 +21580,12 @@ snapshots:
 
   tinyrainbow@3.1.0: {}
 
+  tldts-core@6.1.86: {}
+
+  tldts@6.1.86:
+    dependencies:
+      tldts-core: 6.1.86
+
   tmp@0.2.7: {}
 
   tmpl@1.0.5: {}
@@ -21273,7 +21604,15 @@ snapshots:
 
   toidentifier@1.0.1: {}
 
+  tough-cookie@5.1.2:
+    dependencies:
+      tldts: 6.1.86
+
   tr46@0.0.3: {}
+
+  tr46@5.1.1:
+    dependencies:
+      punycode: 2.3.1
 
   transliteration@2.6.1: {}
 
@@ -21525,7 +21864,7 @@ snapshots:
       lightningcss: 1.32.0
       yaml: 2.9.0
 
-  vitest@4.1.10(@types/node@20.19.43)(vite@7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0)):
+  vitest@4.1.10(@types/node@20.19.43)(jsdom@26.1.0)(vite@7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0)):
     dependencies:
       "@vitest/expect": 4.1.10
       "@vitest/mocker": 4.1.10(vite@7.3.6(@types/node@20.19.43)(jiti@2.7.0)(lightningcss@1.32.0)(yaml@2.9.0))
@@ -21549,10 +21888,15 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       "@types/node": 20.19.43
+      jsdom: 26.1.0
     transitivePeerDependencies:
       - msw
 
   vscode-languageserver-types@3.18.0: {}
+
+  w3c-xmlserializer@5.0.0:
+    dependencies:
+      xml-name-validator: 5.0.0
 
   walk-up-path@3.0.1: {}
 
@@ -21565,6 +21909,19 @@ snapshots:
       defaults: 1.0.4
 
   webidl-conversions@3.0.1: {}
+
+  webidl-conversions@7.0.0: {}
+
+  whatwg-encoding@3.1.1:
+    dependencies:
+      iconv-lite: 0.6.3
+
+  whatwg-mimetype@4.0.0: {}
+
+  whatwg-url@14.2.0:
+    dependencies:
+      tr46: 5.1.1
+      webidl-conversions: 7.0.0
 
   whatwg-url@5.0.0:
     dependencies:
@@ -21658,7 +22015,11 @@ snapshots:
 
   ws@8.21.3: {}
 
+  xml-name-validator@5.0.0: {}
+
   xmlbuilder@15.1.1: {}
+
+  xmlchars@2.2.0: {}
 
   xtend@4.0.2: {}
 
@@ -21728,6 +22089,8 @@ snapshots:
   yocto-queue@0.1.0: {}
 
   yoga-layout@3.2.1: {}
+
+  zod@4.6.7: {}
 
   zustand@4.5.7(@types/react@19.2.17)(react@19.2.8):
     dependencies:

@@ -24,7 +24,7 @@
     "policy:check": "pnpm-policy check"
   },
   "devDependencies": {
-    "@constructive-io/pnpm-policy": "0.2.1",
+    "@constructive-io/pnpm-policy": "0.5.1",
     "@eslint/js": "^10.0.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.10.2",

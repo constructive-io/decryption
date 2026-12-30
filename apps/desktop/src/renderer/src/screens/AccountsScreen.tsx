@@ -1,3 +1,4 @@
+import { OtpInput } from '@constructive-io/ui/auth-security';
 import { Button } from '@constructive-io/ui/button';
 import {
   Card,
@@ -16,8 +17,8 @@ import {
   DialogTitle
 } from '@constructive-io/ui/dialog';
 import { Field, FieldLabel } from '@constructive-io/ui/field';
+import { PasswordStrengthField } from '@constructive-io/ui/form-field-variants';
 import { Input } from '@constructive-io/ui/input';
-import { InputOtp } from '@constructive-io/ui/input-otp';
 import {
   Select,
   SelectContent,
@@ -491,12 +492,21 @@ export const AccountsScreen = () => {
             </Field>
             <Field>
               <FieldLabel htmlFor="account-password">Password</FieldLabel>
-              <Input
-                id="account-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              {showAuth === 'signUp' ? (
+                <PasswordStrengthField
+                  id="account-password"
+                  value={password}
+                  onChange={setPassword}
+                  showRequirements={false}
+                />
+              ) : (
+                <Input
+                  id="account-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              )}
             </Field>
           </DialogPanel>
           <DialogFooter>
@@ -806,17 +816,16 @@ export const AccountsScreen = () => {
           </DialogHeader>
           <DialogPanel className="flex flex-col gap-1.5">
             {held?.kind === 'mfa' ? (
-              // the label wraps the field because InputOtp takes no id
-              <label className="flex flex-col gap-2 text-sm font-medium">
-                {stepUpPrompt(held.kind).label}
-                <InputOtp
-                  ref={focusOtp}
-                  length={6}
+              <div ref={focusOtp} className="flex flex-col gap-2">
+                <span className="text-sm font-medium">{stepUpPrompt(held.kind).label}</span>
+                <OtpInput
+                  channel="totp"
+                  aria-label={stepUpPrompt(held.kind).label}
                   value={proofValue}
                   onChange={setProofValue}
                   onComplete={(code) => void run(held.work, stepUpProof(held.kind, code))}
                 />
-              </label>
+              </div>
             ) : (
               <>
                 <FieldLabel htmlFor="step-up-value">
