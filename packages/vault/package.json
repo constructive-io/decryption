@@ -51,6 +51,6 @@
     "pg-cache": "^3.31.10"
   },
   "devDependencies": {
-    "makage": "0.3.0"
+    "makage": "0.8.3"
   }
 }
