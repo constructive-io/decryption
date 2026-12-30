@@ -1051,13 +1051,13 @@ packages:
     resolution: {integrity: sha512-pFqPA4GiLteS6VMeVFLCZEk6JdONTT2Ji+f0ykm1ddSHbiKeqWTpa2AKC0FNxkAgEnaiBk7/LnS3NtWaPR7K2g==}
 
   '@constructive-workspace/chrome@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace-chrome':
-    resolution: {gitHosted: true, integrity: sha512-kVianKP6ojxBBg4ZrMcYw1XusAf9bVsXZ4lZAxYi5nfwSogNUwKyGw6y4HEY2QPmQa4fS/1waEu7Ak6BCLqnAg==, tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b}
+    resolution: {gitHosted: true, path: /packages/workspace-chrome, tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b}
     version: 0.0.0
     peerDependencies:
       react: ^19.0.0
 
   '@constructive-workspace/core@https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b#path:/packages/workspace':
-    resolution: {gitHosted: true, integrity: sha512-kVianKP6ojxBBg4ZrMcYw1XusAf9bVsXZ4lZAxYi5nfwSogNUwKyGw6y4HEY2QPmQa4fS/1waEu7Ak6BCLqnAg==, tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b}
+    resolution: {gitHosted: true, path: /packages/workspace, tarball: https://codeload.github.com/constructive-io/constructive-workspace-starter/tar.gz/d3dbd9acaa3b49789895451c2410fe804cce923b}
     version: 0.0.0
     peerDependencies:
       react: ^19.0.0
