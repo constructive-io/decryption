@@ -1,6 +1,7 @@
 import { Alert, AlertDescription, AlertTitle } from '@constructive-io/ui/alert';
 import { Button } from '@constructive-io/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@constructive-io/ui/field';
+import { PasswordStrengthField } from '@constructive-io/ui/form-field-variants';
 import { Input } from '@constructive-io/ui/input';
 import { Spinner } from '@constructive-io/ui/spinner';
 import { Fingerprint } from 'lucide-react';
@@ -8,6 +9,9 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 
 import type { BiometricStatus } from '../../../shared/api';
 import { dcrypt } from '../lib/ipc';
+
+const focusMasterPassword = (node: HTMLDivElement | null) =>
+  node?.querySelector<HTMLInputElement>('#master')?.focus();
 
 /**
  * The unlock controls that sit on the vault doors. The dcrypt mark behind them
@@ -148,16 +152,26 @@ export const UnlockScreen = ({
         </Alert>
       )}
       <FieldGroup className="gap-3">
-        <Field>
+        <Field ref={creating ? focusMasterPassword : undefined}>
           <FieldLabel htmlFor="master">Master password</FieldLabel>
-          <Input
-            id="master"
-            type="password"
-            autoFocus
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            disabled={exists === null || restoring}
-          />
+          {creating ? (
+            <PasswordStrengthField
+              id="master"
+              value={passphrase}
+              onChange={setPassphrase}
+              showRequirements={false}
+              disabled={restoring}
+            />
+          ) : (
+            <Input
+              id="master"
+              type="password"
+              autoFocus
+              value={passphrase}
+              onChange={(e) => setPassphrase(e.target.value)}
+              disabled={exists === null || restoring}
+            />
+          )}
           {creating && <FieldDescription>At least 8 characters.</FieldDescription>}
         </Field>
         {creating && (

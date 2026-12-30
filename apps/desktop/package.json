@@ -39,7 +39,7 @@
   },
   "devDependencies": {
     "@base-ui/react": "^1.6.0",
-    "@constructive-io/ui": "^0.26.0",
+    "@constructive-io/ui": "^0.27.0",
     "@constructive-workspace/chrome": "github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace-chrome",
     "@constructive-workspace/core": "github:constructive-io/constructive-workspace-starter#d3dbd9acaa3b49789895451c2410fe804cce923b&path:/packages/workspace",
     "@electron-forge/cli": "^8.0.1",
@@ -61,6 +61,7 @@
     "cmdk": "^1.1.1",
     "electron": "^38.4.0",
     "electron-vite": "^5.0.0",
+    "jsdom": "^26.1.0",
     "lucide-react": "^0.577.0",
     "match-sorter": "^8.3.0",
     "motion": "^13.5.1",
