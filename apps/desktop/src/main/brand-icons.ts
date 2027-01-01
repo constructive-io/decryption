@@ -8,12 +8,12 @@ import svglIcons from './svgl-icons.json';
  * Brand marks for vault items. Lookup runs in the main process so artwork
  * stays offline without adding the catalogs to the renderer bundle.
  */
-const normalize = (value: string): string =>
+const normalize = (value: string, keepDomainSuffix = false): string =>
   value
     .toLowerCase()
     .replace(/^https?:\/\//, '')
     .replace(/^www\./, '')
-    .replace(/\.(com|org|net|io|co|dev|app|xyz)\b.*$/, '')
+    .replace(/(\.(?:com|org|net|io|co|dev|app|xyz)\b).*$/, keepDomainSuffix ? '$1' : '')
     .replace(/[^a-z0-9]/g, '');
 
 const integrationAliases = new Map([
@@ -84,7 +84,15 @@ const integrationAliases = new Map([
   ['zdotai', 'z-ai'],
 ]);
 
-const integrationSlugs = new Map(listIcons().map(({ slug }) => [normalize(slug), slug]));
+const integrationIndex = (() => {
+  const icons = listIcons();
+  const index = new Map(icons.map(({ slug }) => [normalize(slug, true), slug]));
+  for (const { name, slug } of icons) {
+    const key = normalize(name, true);
+    if (!index.has(key)) index.set(key, slug);
+  }
+  return index;
+})();
 const integrationLogos = new Map<string, BrandIcon>();
 
 const integrationLogo = (slug: string): BrandIcon | undefined => {
@@ -140,13 +148,14 @@ const legacyIndex = ((): Map<string, BrandIcon> => {
   return map;
 })();
 
-const lookupKey = (key: string): BrandIcon | undefined => {
+const lookupName = (name: string): BrandIcon | undefined => {
+  const key = normalize(name);
   const legacy = legacyIndex.get(key);
   // Kit.co and ConvertKit (Kit) share a slug but are different services.
   if (legacy?.slug === 'kit') return legacy;
   const slug = legacy
     ? (integrationAliases.get(legacy.slug) ?? legacy.slug)
-    : integrationSlugs.get(key);
+    : (integrationIndex.get(normalize(name, true)) ?? integrationIndex.get(key));
   return (slug ? integrationLogo(slug) : undefined) ?? legacy;
 };
 
@@ -155,11 +164,11 @@ const lookupKey = (key: string): BrandIcon | undefined => {
  * its leading words, so "GitHub (alice@example.com)" and "Coinbase Pro" both hit.
  */
 export const lookupBrandIcon = (name: string): BrandIcon | null => {
-  const direct = lookupKey(normalize(name));
+  const direct = lookupName(name);
   if (direct) return direct;
   const words = name.split(/[\s:/(),—-]+/).filter(Boolean);
   for (let count = words.length; count > 0; count--) {
-    const candidate = lookupKey(normalize(words.slice(0, count).join('')));
+    const candidate = lookupName(words.slice(0, count).join(''));
     if (candidate) return candidate;
   }
   return null;

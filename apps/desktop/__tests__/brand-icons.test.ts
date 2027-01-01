@@ -35,6 +35,19 @@ describe('lookupBrandIcon', () => {
     }
   });
 
+  it.each([
+    ['Customer.io', 'customer-io'],
+    ['https://www.customer.io/login', 'customer-io'],
+    ['CloudFront', 'amazon-cloudfront'],
+    ['Tomorrow.io', 'tomorrow-io'],
+  ])('resolves %s by its integration display name', (title, slug) => {
+    expect(lookupBrandIcon(title)).toMatchObject({
+      kind: 'logo',
+      slug,
+      light: readIconSvg(slug, 'color'),
+    });
+  });
+
   it('preserves legacy logos when a service is missing or a name is ambiguous', () => {
     expect(lookupBrandIcon('Coinbase')).toMatchObject({ kind: 'logo', slug: 'coinbase' });
     expect(lookupBrandIcon('Proton Mail')).toMatchObject({ kind: 'logo', slug: 'protonmail' });
