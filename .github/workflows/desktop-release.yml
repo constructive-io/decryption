@@ -27,7 +27,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  resolve-channel:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
+    steps:
+      - name: Resolve release channel
+        id: channel
+        shell: bash
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ -n "$INPUT_CHANNEL" ]]; then
+            channel="$INPUT_CHANNEL"
+          elif [[ "$REF_TYPE" == "tag" ]]; then
+            version="${REF_NAME#app-v}"
+            version_no_build="${version%%+*}"
+            if [[ "$version_no_build" == *-* ]]; then
+              channel="beta"
+            else
+              channel="stable"
+            fi
+          else
+            channel="stable"
+          fi
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: resolve-channel
     uses: constructive-io/.github/.github/workflows/macos-electron-release.yml@main
     with:
       app_slug: decryption
@@ -35,7 +64,7 @@ jobs:
       out_dir: release
       pre_make_cmd: pnpm build
       make_cmd: pnpm --filter dcrypt-desktop run make
-      channel: ${{ inputs.channel || ((contains(github.ref_name, '-beta') || contains(github.ref_name, '-alpha') || contains(github.ref_name, '-rc')) && 'beta' || 'stable') }}
+      channel: ${{ needs.resolve-channel.outputs.channel }}
       node_version: '22.x'
       pnpm_version: '10.34.5'
     secrets: inherit
