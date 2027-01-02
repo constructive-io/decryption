@@ -1,0 +1,41 @@
+name: Publish Decryption release to S3
+
+# Publishes immutable versioned macOS artifacts and refreshes `latest/`
+# pointers (`decryption/<channel>/darwin-arm64/...`) on releases.constructive.zone
+# via CloudFront when an `app-v*` GitHub Release is published (or on manual dispatch).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub release tag (for example, app-v0.1.1)
+        required: true
+        type: string
+      channel:
+        description: Release channel (stable or beta)
+        required: false
+        default: stable
+        type: choice
+        options:
+          - stable
+          - beta
+      force_update_latest:
+        description: Force updating latest/ pointers even if a newer release exists
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'app-v')
+    uses: constructive-io/.github/.github/workflows/publish-electron-release-s3.yml@main
+    with:
+      app_slug: decryption
+      channel: ${{ inputs.channel || (github.event.release.prerelease && 'beta' || 'stable') }}
+      tag: ${{ inputs.tag }}
+      force_update_latest: ${{ inputs.force_update_latest || false }}

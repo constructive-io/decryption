@@ -1,120 +1,70 @@
-name: Decryption App release
+name: Decryption by Constructive release
 
-# An `app-v<version>` tag builds the signed, notarized macOS app and opens a draft GitHub
-# release. A manual run builds an unsigned test app and uploads it to the run.
+# An `app-v<version>` tag builds the signed, notarized macOS app, stages
+# canonical artifacts (`Decryption-<version>-darwin-arm64.{dmg,zip}`,
+# `SHA256SUMS.txt`), and opens a draft GitHub Release titled
+# `Decryption by Constructive v<version>`. A manual run builds an unsigned
+# test app and uploads it to the workflow run.
 on:
   push:
     tags: ['app-v*']
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel for unsigned test build
+        required: false
+        default: stable
+        type: choice
+        options:
+          - stable
+          - beta
 
 permissions:
   contents: write
 
 concurrency:
   group: decryption-app-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: macos-15
-    timeout-minutes: 45
+  resolve-channel:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.channel.outputs.channel }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10.34.5
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.x'
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Match the tag to the package version
-        if: github.ref_type == 'tag'
-        run: |
-          expected="app-v$(node -p 'require("./apps/desktop/package.json").version')"
-          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match apps/desktop/package.json version $expected"
-            exit 1
-          fi
-
-      # The app ships the built workspace packages it depends on.
-      - run: pnpm build
-
-      - name: Prepare macOS signing
-        if: github.ref_type == 'tag'
-        run: bash apps/desktop/scripts/macos-release-signing.sh prepare
-        env:
-          MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-
-      - name: Make a signed and notarized build
-        if: github.ref_type == 'tag'
-        run: pnpm --filter dcrypt-desktop run make
-        env:
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-
-      - name: Make a test build
-        if: github.ref_type != 'tag'
-        run: pnpm --filter dcrypt-desktop run make
-
-      # Forge can exit 0 without building, so check for the files it builds.
-      - name: Check that the build made the DMG and the ZIP
-        id: artifacts
+      - name: Resolve release channel
+        id: channel
         shell: bash
+        env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          shopt -s nullglob
-          dmg=(apps/desktop/release/make/dmg/arm64/*.dmg)
-          zip=(apps/desktop/release/make/zip/darwin/arm64/*.zip)
-          if [ ${#dmg[@]} -ne 1 ] || [ ${#zip[@]} -ne 1 ]; then
-            echo "::error::The build made ${#dmg[@]} DMG and ${#zip[@]} ZIP files, not one of each. Read the build step's log for the last task it reached."
-            exit 1
+          if [[ -n "$INPUT_CHANNEL" ]]; then
+            channel="$INPUT_CHANNEL"
+          elif [[ "$REF_TYPE" == "tag" ]]; then
+            version="${REF_NAME#app-v}"
+            version_no_build="${version%%+*}"
+            if [[ "$version_no_build" == *-* ]]; then
+              channel="beta"
+            else
+              channel="stable"
+            fi
+          else
+            channel="stable"
           fi
-          printf 'dmg=%s\nzip=%s\n' "${dmg[0]}" "${zip[0]}" >> "$GITHUB_OUTPUT"
+          printf 'channel=%s\n' "$channel" >> "$GITHUB_OUTPUT"
 
-      - name: Notarize and verify the release artifacts
-        if: github.ref_type == 'tag'
-        env:
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          RELEASE_DMG: ${{ steps.artifacts.outputs.dmg }}
-          RELEASE_ZIP: ${{ steps.artifacts.outputs.zip }}
-        run: bash apps/desktop/scripts/macos-release-signing.sh verify "$RELEASE_DMG" "$RELEASE_ZIP"
-
-      - name: Publish a draft release
-        if: github.ref_type == 'tag'
-        run: pnpm --filter dcrypt-desktop run publish --from-make
-        env:
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # PublisherGitHub names the draft after the tag (`app-v0.1.0`); retitle it for humans.
-      - name: Title the draft release
-        if: github.ref_type == 'tag'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          version=$(node -p 'require("./apps/desktop/package.json").version')
-          gh release edit "$GITHUB_REF_NAME" --title "Decryption App v${version}" --draft
-
-      - name: Upload the test build
-        if: github.ref_type != 'tag'
-        uses: actions/upload-artifact@v4
-        with:
-          name: decryption-app-${{ github.sha }}
-          path: |
-            apps/desktop/release/make/dmg/arm64/*.dmg
-            apps/desktop/release/make/zip/darwin/arm64/*.zip
-          if-no-files-found: error
-
-      - name: Remove temporary signing credentials
-        if: always() && github.ref_type == 'tag'
-        run: bash apps/desktop/scripts/macos-release-signing.sh cleanup
+  release:
+    needs: resolve-channel
+    uses: constructive-io/.github/.github/workflows/macos-electron-release.yml@main
+    with:
+      app_slug: decryption
+      app_dir: apps/desktop
+      out_dir: release
+      pre_make_cmd: pnpm build
+      make_cmd: pnpm --filter dcrypt-desktop run make
+      channel: ${{ needs.resolve-channel.outputs.channel }}
+      node_version: '22.x'
+      pnpm_version: '10.34.5'
+    secrets: inherit
